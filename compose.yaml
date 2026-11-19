@@ -3,8 +3,11 @@ services:
     image: 'mysql:8.4'
     container_name: meetspace-mysql
     restart: unless-stopped
-    env_file:
-      - .env
+    environment:
+      MYSQL_DATABASE: '${MYSQL_DATABASE}'
+      MYSQL_USER: '${MYSQL_USER}'
+      MYSQL_PASSWORD: '${MYSQL_PASSWORD}'
+      MYSQL_ROOT_PASSWORD: '${MYSQL_ROOT_PASSWORD}'
     ports:
       - '${MYSQL_PORT:-3306}:3306'
     volumes:
@@ -19,10 +22,13 @@ services:
     image: 'quay.io/keycloak/keycloak:26.4'
     container_name: meetspace-keycloak
     restart: unless-stopped
-    command: ['start-dev', '--import-realm']
+    command: [ 'start-dev', '--import-realm' ]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME}'
       KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD}'
+      KC_HEALTH_ENABLED: 'true'
+      KC_HOSTNAME: 'http://localhost:${KEYCLOAK_PORT:-8180}'
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
       KEYCLOAK_REALM: '${KEYCLOAK_REALM}'
       KEYCLOAK_CLIENT_ID: '${KEYCLOAK_CLIENT_ID}'
       KEYCLOAK_CLIENT_SECRET: '${KEYCLOAK_CLIENT_SECRET}'
@@ -30,10 +36,16 @@ services:
       MEETSPACE_ADMIN_EMAIL: '${MEETSPACE_ADMIN_EMAIL}'
       MEETSPACE_ADMIN_PASSWORD: '${MEETSPACE_ADMIN_PASSWORD}'
     ports:
-      - '${KEYCLOAK_PORT:-8180}:8080'
+      - '127.0.0.1:${KEYCLOAK_PORT:-8180}:8080'
     volumes:
       - ./keycloak/realm:/opt/keycloak/data/import:ro,Z
       - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      test: [ 'CMD-SHELL', "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3" ]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
 
 volumes:
   mysql-data:
