@@ -1,6 +1,7 @@
 package com.accenture.meetspace.reservation.infrastructure.adapters.in.messaging;
 
 import com.accenture.meetspace.bootstrap.application.command.CommandBus;
+import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEvent;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEventHandler;
 import com.accenture.meetspace.reservation.application.usecases.command.cancelupcoming.CancelUpcomingReservationsCommand;
 import org.slf4j.Logger;
@@ -30,7 +31,8 @@ public class UserDeactivatedHandler extends InboundEventHandler<UserDeactivatedH
     }
 
     @Override
-    protected void handle(UUID eventId, UserDeactivated event) {
+    protected void handle(InboundEvent<UserDeactivated> inbound) {
+        var event = inbound.payload();
         var response = commandBus.dispatch(new CancelUpcomingReservationsCommand(event.userId(),
                 event.deactivatedBy()));
         LOGGER.info("Cancelled {} upcoming reservation(s) of deactivated user {}",

@@ -1,7 +1,6 @@
 package com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound;
 
 import java.util.Objects;
-import java.util.UUID;
 
 public abstract class InboundEventHandler<P> {
 
@@ -33,7 +32,7 @@ public abstract class InboundEventHandler<P> {
     protected void validate(P payload) {
     }
 
-    protected abstract void handle(UUID eventId, P payload);
+    protected abstract void handle(InboundEvent<P> event);
 
     protected final UnreadableEventException unreadable(String reason) {
         return new UnreadableEventException(eventType, reason);

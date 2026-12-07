@@ -1,6 +1,7 @@
 package com.accenture.meetspace.reservation.integration.inbound;
 
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.EventSubscription;
+import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEvent;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEventHandler;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEventListener;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.Inbox;
@@ -42,6 +43,7 @@ class InboundEventListenerTest {
     static final class RecordingHandler extends InboundEventHandler<RoomRenamed> {
 
         private final List<RoomRenamed> handled = new ArrayList<>();
+        private final List<Long> sequences = new ArrayList<>();
         private RuntimeException failure;
 
         RecordingHandler() {
@@ -56,11 +58,12 @@ class InboundEventListenerTest {
         }
 
         @Override
-        protected void handle(UUID eventId, RoomRenamed event) {
+        protected void handle(InboundEvent<RoomRenamed> event) {
             if (failure != null) {
                 throw failure;
             }
-            handled.add(event);
+            handled.add(event.payload());
+            sequences.add(event.sequence());
         }
     }
 
@@ -71,11 +74,29 @@ class InboundEventListenerTest {
     PlatformTransactionManager transactionManager;
 
     private final RecordingHandler handler = new RecordingHandler();
+    private final RecordingDeletionHandler deletionHandler = new RecordingDeletionHandler();
     private InboundEventListener listener;
+
+    record RoomDeleted(UUID roomId) {
+    }
+
+    static final class RecordingDeletionHandler extends InboundEventHandler<RoomDeleted> {
+
+        private final List<RoomDeleted> handled = new ArrayList<>();
+
+        RecordingDeletionHandler() {
+            super("room.deleted", 1, RoomDeleted.class);
+        }
+
+        @Override
+        protected void handle(InboundEvent<RoomDeleted> event) {
+            handled.add(event.payload());
+        }
+    }
 
     @BeforeEach
     void setUp() {
-        listener = new InboundEventListener(new EventSubscription(QUEUE, handler),
+        listener = new InboundEventListener(new EventSubscription(QUEUE, handler, deletionHandler),
                 new Inbox(jdbc, transactionManager, Clock.systemUTC()), JsonMapper.builder().build());
     }
 
@@ -83,6 +104,7 @@ class InboundEventListenerTest {
         var message = MessageBuilder.withBody(body.getBytes(StandardCharsets.UTF_8))
                 .setMessageId(UUID.randomUUID().toString())
                 .setHeader(InboundEventListener.SCHEMA_VERSION, 2)
+                .setHeader(InboundEventListener.SEQUENCE, 42L)
                 .build();
         message.getMessageProperties().setReceivedRoutingKey(EVENT_TYPE);
         return message;
@@ -106,7 +128,26 @@ class InboundEventListenerTest {
         listener.onMessage(message);
 
         assertThat(handler.handled).containsExactly(new RoomRenamed(roomId, "Dodo"));
+        assertThat(handler.sequences).containsExactly(42L);
         assertThat(processed(message.getMessageProperties().getMessageId())).isOne();
+    }
+
+    @Test
+    @DisplayName("hands each event type of the queue to its own handler")
+    void handsEachEventTypeToItsOwnHandler() {
+        var roomId = UUID.randomUUID();
+        var deletion = MessageBuilder.withBody(("{\"roomId\":\"" + roomId + "\"}").getBytes(StandardCharsets.UTF_8))
+                .setMessageId(UUID.randomUUID().toString())
+                .setHeader(InboundEventListener.SCHEMA_VERSION, 1)
+                .setHeader(InboundEventListener.SEQUENCE, 43L)
+                .build();
+        deletion.getMessageProperties().setReceivedRoutingKey("room.deleted");
+
+        listener.onMessage(message(renamed(roomId)));
+        listener.onMessage(deletion);
+
+        assertThat(handler.handled).hasSize(1);
+        assertThat(deletionHandler.handled).containsExactly(new RoomDeleted(roomId));
     }
 
     @Test
@@ -144,12 +185,21 @@ class InboundEventListenerTest {
         }
 
         @Test
-        @DisplayName("a message routed under another event type")
-        void aMessageRoutedUnderAnotherType() {
+        @DisplayName("a message of an event type no handler of the queue handles")
+        void aMessageOfAnUnhandledType() {
             var message = message(renamed(UUID.randomUUID()));
-            message.getMessageProperties().setReceivedRoutingKey("room.deleted");
+            message.getMessageProperties().setReceivedRoutingKey("room.closed");
 
-            assertUnreadable(message, "routed as room.deleted");
+            assertUnreadable(message, "no handler of " + QUEUE);
+        }
+
+        @Test
+        @DisplayName("a message without sequence")
+        void aMessageWithoutSequence() {
+            var message = message(renamed(UUID.randomUUID()));
+            message.getMessageProperties().getHeaders().remove(InboundEventListener.SEQUENCE);
+
+            assertUnreadable(message, "sequence null");
         }
 
         @Test

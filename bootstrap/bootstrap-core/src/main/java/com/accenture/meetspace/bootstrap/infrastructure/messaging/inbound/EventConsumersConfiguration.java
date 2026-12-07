@@ -47,8 +47,8 @@ public class EventConsumersConfiguration {
             var deadLetterQueue = QueueBuilder.durable(subscription.deadLetterQueue()).build();
             declarables.add(queue);
             declarables.add(deadLetterQueue);
-            declarables.add(new Binding(subscription.queue(), Binding.DestinationType.QUEUE,
-                    outboxProperties.exchange(), subscription.handler().eventType(), null));
+            subscription.handlers().forEach(handler -> declarables.add(new Binding(subscription.queue(),
+                    Binding.DestinationType.QUEUE, outboxProperties.exchange(), handler.eventType(), null)));
             declarables.add(BindingBuilder.bind(deadLetterQueue).to(deadLetters).with(subscription.queue()));
         }
         return new Declarables(declarables);

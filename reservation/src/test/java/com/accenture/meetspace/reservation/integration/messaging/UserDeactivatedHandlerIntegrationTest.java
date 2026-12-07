@@ -307,6 +307,7 @@ class UserDeactivatedHandlerIntegrationTest {
     void aPayloadThatIsNotJson() {
         assertDeadLetteredAtOnce(MessageBuilder.withBody("not json".getBytes(StandardCharsets.UTF_8))
                 .setMessageId(UUID.randomUUID().toString())
+                .setHeader(InboundEventListener.SEQUENCE, 1L)
                 .setHeader(InboundEventListener.SCHEMA_VERSION, 1)
                 .build());
     }
@@ -317,6 +318,7 @@ class UserDeactivatedHandlerIntegrationTest {
         assertDeadLetteredAtOnce(MessageBuilder.withBody(
                         ("{\"deactivatedBy\":\"" + administratorId + "\"}").getBytes(StandardCharsets.UTF_8))
                 .setMessageId(UUID.randomUUID().toString())
+                .setHeader(InboundEventListener.SEQUENCE, 1L)
                 .setHeader(InboundEventListener.SCHEMA_VERSION, 1)
                 .build());
     }
@@ -327,6 +329,7 @@ class UserDeactivatedHandlerIntegrationTest {
         assertDeadLetteredAtOnce(MessageBuilder.withBody(
                         ("{\"userId\":\"" + UUID.randomUUID() + "\",\"deactivatedBy\":\"" + administratorId
                                 + "\"}").getBytes(StandardCharsets.UTF_8))
+                .setHeader(InboundEventListener.SEQUENCE, 1L)
                 .setHeader(InboundEventListener.SCHEMA_VERSION, 1)
                 .build());
     }
@@ -338,6 +341,7 @@ class UserDeactivatedHandlerIntegrationTest {
                         ("{\"userId\":\"" + UUID.randomUUID() + "\",\"deactivatedBy\":\"" + administratorId
                                 + "\"}").getBytes(StandardCharsets.UTF_8))
                 .setMessageId(UUID.randomUUID().toString())
+                .setHeader(InboundEventListener.SEQUENCE, 1L)
                 .setHeader(InboundEventListener.SCHEMA_VERSION, 2)
                 .build());
     }

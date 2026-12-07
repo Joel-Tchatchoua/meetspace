@@ -12,6 +12,7 @@ import java.util.UUID;
 public final class InboundEventListener implements MessageListener {
 
     public static final String SCHEMA_VERSION = "schema_version";
+    public static final String SEQUENCE = "sequence";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InboundEventListener.class);
 
@@ -27,27 +28,32 @@ public final class InboundEventListener implements MessageListener {
 
     @Override
     public void onMessage(Message message) {
-        consume(subscription.handler(), message);
+        var routingKey = message.getMessageProperties().getReceivedRoutingKey();
+        var handler = subscription.handlerFor(routingKey).orElseThrow(() -> new UnreadableEventException(
+                String.valueOf(routingKey), "no handler of " + subscription.queue() + " handles it"));
+        consume(handler, message);
     }
 
     private <P> void consume(InboundEventHandler<P> handler, Message message) {
-        ensureRoutedAs(handler, message);
         var eventId = eventIdOf(handler, message);
+        var sequence = sequenceOf(handler, message);
         ensureSupportedVersion(handler, message);
         var payload = payloadOf(handler, message);
         handler.validate(payload);
-        var handled = inbox.consumeOnce(eventId, subscription.queue(), () -> handler.handle(eventId, payload));
+        var event = new InboundEvent<>(eventId, sequence, payload);
+        var handled = inbox.consumeOnce(eventId, subscription.queue(), () -> handler.handle(event));
         if (!handled) {
             LOGGER.info("Skipped event {} {} on {}: already processed", handler.eventType(), eventId,
                     subscription.queue());
         }
     }
 
-    private static void ensureRoutedAs(InboundEventHandler<?> handler, Message message) {
-        var routingKey = message.getMessageProperties().getReceivedRoutingKey();
-        if (!handler.eventType().equals(routingKey)) {
-            throw handler.unreadable("it was routed as " + routingKey);
+    private static long sequenceOf(InboundEventHandler<?> handler, Message message) {
+        Object sequence = message.getMessageProperties().getHeader(SEQUENCE);
+        if (!(sequence instanceof Number number)) {
+            throw handler.unreadable("its sequence " + sequence + " is not a number");
         }
+        return number.longValue();
     }
 
     private static UUID eventIdOf(InboundEventHandler<?> handler, Message message) {
