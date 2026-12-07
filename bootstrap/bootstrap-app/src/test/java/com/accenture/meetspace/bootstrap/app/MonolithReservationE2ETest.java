@@ -16,11 +16,13 @@ import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
 import com.accenture.meetspace.reservation.infrastructure.adapters.in.messaging.UserDeactivatedHandler;
 import com.accenture.meetspace.room.application.usecases.command.create.CreateRoomResponse;
 import com.accenture.meetspace.room.application.usecases.command.create.CreateSiteResponse;
+import com.accenture.meetspace.room.infrastructure.adapters.in.messaging.ReservationChangeHandler;
 import com.accenture.meetspace.user.profile.application.port.out.identity.AuthTokens;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProvider;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityUser;
 import com.accenture.meetspace.user.profile.application.port.out.repository.UserRepository;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
@@ -55,6 +58,7 @@ import static org.awaitility.Awaitility.await;
 @Import({TestJwtConfiguration.class, RabbitTestBrokerConfiguration.class, MonolithReservationE2ETest.Wiring.class})
 @TestPropertySource(properties = {
         "meetspace.reservation.listeners.enabled=true",
+        "meetspace.room.listeners.enabled=true",
         "meetspace.messaging.consumers.retry-delay=20ms",
         "meetspace.messaging.consumers.max-retry-delay=50ms"
 })
@@ -154,7 +158,9 @@ class MonolithReservationE2ETest {
 
     @BeforeEach
     void givenAnAdmin() {
-        new RabbitAdmin(RabbitTestBroker.connectionFactory()).purgeQueue(UserDeactivatedHandler.QUEUE, false);
+        var broker = new RabbitAdmin(RabbitTestBroker.connectionFactory());
+        broker.purgeQueue(UserDeactivatedHandler.QUEUE, false);
+        broker.purgeQueue(ReservationChangeHandler.QUEUE, false);
         users = new MonolithUsers(userRepository, transactionManager);
         adminId = users.admin("root");
         admin = "Bearer " + jwts.admin("root");
@@ -272,5 +278,44 @@ class MonolithReservationE2ETest {
         assertThat(reservation(akumars)).containsEntry("status", "CONFIRMED");
         assertThat(jdbc.queryForList("select event_type from outbox_events where published_at is null",
                 String.class)).containsExactly("reservation.cancelled", "reservation.cancelled");
+    }
+
+    private List<String> availableRoomsOn(UUID siteId, String start, String end) {
+        var body = client.get()
+                .uri("/api/v1/sites/{siteId}/rooms/available?date={date}&startTime={start}&endTime={end}", siteId,
+                        TUESDAY, start, end)
+                .header(HttpHeaders.AUTHORIZATION, admin)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        return JsonPath.read(body, "$.content[*].code");
+    }
+
+    @Test
+    @DisplayName("tient à jour la disponibilité des salles à partir des événements de réservation")
+    void keepsTheRoomAvailabilityUpToDateFromTheReservationEvents() {
+        var siteId = site();
+        var roomId = room(siteId);
+        users.employee("jsmith");
+        var reservationId = book("jsmith", roomId, "09:00", "10:00", List.of());
+        assertThat(availableRoomsOn(siteId, "09:30", "10:30")).containsExactly("R101");
+
+        assertThat(relayTheOutbox()).isOne();
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(availableRoomsOn(siteId, "09:30",
+                "10:30")).isEmpty());
+        assertThat(availableRoomsOn(siteId, "10:00", "11:00")).containsExactly("R101");
+
+        client.method(HttpMethod.DELETE)
+                .uri("/api/v1/reservations/{id}", reservationId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwts.employee("jsmith"))
+                .exchange()
+                .expectStatus().is2xxSuccessful();
+        assertThat(relayTheOutbox()).isOne();
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(availableRoomsOn(siteId, "09:30",
+                "10:30")).containsExactly("R101"));
     }
 }

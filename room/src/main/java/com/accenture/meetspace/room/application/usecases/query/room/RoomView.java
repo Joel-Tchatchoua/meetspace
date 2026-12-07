@@ -28,6 +28,26 @@ public record RoomView(UUID id, String code, String name, int floor, int capacit
               join sites s on s.id = r.site_id
             """;
 
+    static final String SITE_EXISTS = """
+            select count(*)
+              from sites
+             where id = :siteId
+               and deleted_at is null
+            """;
+
+    static final String ROOMS_OF_SITE = """
+             where r.site_id = :siteId
+               and r.deleted_at is null
+               and s.deleted_at is null
+            """;
+
+    static final String HAS_EVERY_AMENITY = """
+               and (select count(*)
+                      from meeting_room_amenities a
+                     where a.room_id = r.id
+                       and a.amenity in (:amenities)) = :amenityCount
+            """;
+
     private static final String AMENITIES = """
             select room_id, amenity
               from meeting_room_amenities
