@@ -1,6 +1,6 @@
-package com.accenture.meetspace.reservation.integration.inbox;
+package com.accenture.meetspace.reservation.integration.inbound;
 
-import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbox.Inbox;
+import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.Inbox;
 import com.accenture.meetspace.bootstrap.test.integration.JpaIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

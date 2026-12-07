@@ -1,4 +1,4 @@
-package com.accenture.meetspace.bootstrap.infrastructure.messaging.inbox;
+package com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;

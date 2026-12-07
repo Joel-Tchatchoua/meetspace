@@ -13,7 +13,7 @@ import com.accenture.meetspace.reservation.application.port.out.room.RoomCatalog
 import com.accenture.meetspace.reservation.application.port.out.user.UserDirectory;
 import com.accenture.meetspace.reservation.domain.vo.Invitee;
 import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
-import com.accenture.meetspace.reservation.infrastructure.adapters.in.messaging.UserDeactivatedListener;
+import com.accenture.meetspace.reservation.infrastructure.adapters.in.messaging.UserDeactivatedHandler;
 import com.accenture.meetspace.room.application.usecases.command.create.CreateRoomResponse;
 import com.accenture.meetspace.room.application.usecases.command.create.CreateSiteResponse;
 import com.accenture.meetspace.user.profile.application.port.out.identity.AuthTokens;
@@ -55,8 +55,8 @@ import static org.awaitility.Awaitility.await;
 @Import({TestJwtConfiguration.class, RabbitTestBrokerConfiguration.class, MonolithReservationE2ETest.Wiring.class})
 @TestPropertySource(properties = {
         "meetspace.reservation.listeners.enabled=true",
-        "meetspace.reservation.listeners.retry-delay=20ms",
-        "meetspace.reservation.listeners.max-retry-delay=50ms"
+        "meetspace.messaging.consumers.retry-delay=20ms",
+        "meetspace.messaging.consumers.max-retry-delay=50ms"
 })
 @DisplayName("Réservations dans le monolithe")
 class MonolithReservationE2ETest {
@@ -154,7 +154,7 @@ class MonolithReservationE2ETest {
 
     @BeforeEach
     void givenAnAdmin() {
-        new RabbitAdmin(RabbitTestBroker.connectionFactory()).purgeQueue(UserDeactivatedListener.QUEUE, false);
+        new RabbitAdmin(RabbitTestBroker.connectionFactory()).purgeQueue(UserDeactivatedHandler.QUEUE, false);
         users = new MonolithUsers(userRepository, transactionManager);
         adminId = users.admin("root");
         admin = "Bearer " + jwts.admin("root");

@@ -3,6 +3,7 @@ package com.accenture.meetspace.reservation.integration.messaging;
 import com.accenture.meetspace.bootstrap.application.command.Command;
 import com.accenture.meetspace.bootstrap.application.command.CommandBus;
 import com.accenture.meetspace.bootstrap.infrastructure.bus.CommandHandlerBus;
+import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEventListener;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxMessage;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxProperties;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.rabbit.RabbitOutboxMessageSender;
@@ -18,14 +19,17 @@ import com.accenture.meetspace.reservation.domain.vo.OrganizerAgenda;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.domain.vo.RoomAgenda;
 import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
-import com.accenture.meetspace.reservation.infrastructure.adapters.in.messaging.UserDeactivatedListener;
+import com.accenture.meetspace.reservation.infrastructure.adapters.in.messaging.UserDeactivatedHandler;
 import com.accenture.meetspace.reservation.units.stubs.MutableClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,22 +53,23 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 @E2ETest
-@Import({RabbitTestBrokerConfiguration.class, UserDeactivatedListenerIntegrationTest.Controlled.class})
+@Import({RabbitTestBrokerConfiguration.class, UserDeactivatedHandlerIntegrationTest.Controlled.class})
 @TestPropertySource(properties = {
         "meetspace.reservation.listeners.enabled=true",
-        "meetspace.reservation.listeners.retry-delay=20ms",
-        "meetspace.reservation.listeners.max-retry-delay=50ms"
+        "meetspace.messaging.consumers.retry-delay=20ms",
+        "meetspace.messaging.consumers.max-retry-delay=50ms"
 })
-@DisplayName("UserDeactivatedListener, on MySQL and RabbitMQ")
-class UserDeactivatedListenerIntegrationTest {
+@DisplayName("Consuming user.deactivated, on MySQL and RabbitMQ")
+class UserDeactivatedHandlerIntegrationTest {
 
     private static final ZoneId MAURITIUS = ZoneId.of("Indian/Mauritius");
     private static final Instant MONDAY_10_AM = Instant.parse("2026-11-02T06:00:00Z");
     private static final LocalDate TUESDAY = LocalDate.of(2026, 11, 3);
-    private static final String DEAD_LETTER_QUEUE = UserDeactivatedListener.QUEUE + ".dlq";
+    private static final String DEAD_LETTER_QUEUE = UserDeactivatedHandler.QUEUE + ".dlq";
     private static final Duration PATIENCE = Duration.ofSeconds(10);
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -134,6 +139,9 @@ class UserDeactivatedListenerIntegrationTest {
     @Autowired
     FlakyCommandBus commandBus;
 
+    @Autowired
+    List<Declarables> topologies;
+
     private final RabbitAdmin admin = new RabbitAdmin(RabbitTestBroker.connectionFactory());
     private final RabbitTemplate broker = new RabbitTemplate(RabbitTestBroker.connectionFactory());
     private final UUID administratorId = UUID.randomUUID();
@@ -141,7 +149,7 @@ class UserDeactivatedListenerIntegrationTest {
     @BeforeEach
     @AfterEach
     void emptyTheQueues() {
-        admin.purgeQueue(UserDeactivatedListener.QUEUE, false);
+        admin.purgeQueue(UserDeactivatedHandler.QUEUE, false);
         admin.purgeQueue(DEAD_LETTER_QUEUE, false);
         commandBus.reset();
     }
@@ -190,11 +198,32 @@ class UserDeactivatedListenerIntegrationTest {
 
     private int processedEvents(UUID eventId) {
         return jdbc.queryForObject("select count(*) from processed_events where event_id = ? and consumer = ?",
-                Integer.class, eventId.toString(), UserDeactivatedListener.QUEUE);
+                Integer.class, eventId.toString(), UserDeactivatedHandler.QUEUE);
     }
 
     private Message deadLetter() {
         return broker.receive(DEAD_LETTER_QUEUE, PATIENCE.toMillis());
+    }
+
+    @Test
+    @DisplayName("declares a single-consumer queue bound to user.deactivated, dead-lettering to its own DLQ")
+    void declaresTheTopology() {
+        var declared = topologies.stream().flatMap(declarables -> declarables.getDeclarables().stream()).toList();
+
+        assertThat(declared).filteredOn(Queue.class::isInstance).map(Queue.class::cast)
+                .filteredOn(queue -> queue.getName().equals(UserDeactivatedHandler.QUEUE))
+                .singleElement()
+                .satisfies(queue -> {
+                    assertThat(queue.isDurable()).isTrue();
+                    assertThat(queue.getArguments())
+                            .containsEntry("x-single-active-consumer", true)
+                            .containsEntry("x-dead-letter-exchange", "meetspace.events.dlx")
+                            .containsEntry("x-dead-letter-routing-key", UserDeactivatedHandler.QUEUE);
+                });
+        assertThat(declared).filteredOn(Binding.class::isInstance).map(Binding.class::cast)
+                .extracting(Binding::getExchange, Binding::getRoutingKey, Binding::getDestination)
+                .contains(tuple(outboxProperties.exchange(), "user.deactivated", UserDeactivatedHandler.QUEUE),
+                        tuple("meetspace.events.dlx", UserDeactivatedHandler.QUEUE, DEAD_LETTER_QUEUE));
     }
 
     @Test
@@ -278,7 +307,7 @@ class UserDeactivatedListenerIntegrationTest {
     void aPayloadThatIsNotJson() {
         assertDeadLetteredAtOnce(MessageBuilder.withBody("not json".getBytes(StandardCharsets.UTF_8))
                 .setMessageId(UUID.randomUUID().toString())
-                .setHeader(RabbitOutboxMessageSender.SCHEMA_VERSION, 1)
+                .setHeader(InboundEventListener.SCHEMA_VERSION, 1)
                 .build());
     }
 
@@ -288,7 +317,7 @@ class UserDeactivatedListenerIntegrationTest {
         assertDeadLetteredAtOnce(MessageBuilder.withBody(
                         ("{\"deactivatedBy\":\"" + administratorId + "\"}").getBytes(StandardCharsets.UTF_8))
                 .setMessageId(UUID.randomUUID().toString())
-                .setHeader(RabbitOutboxMessageSender.SCHEMA_VERSION, 1)
+                .setHeader(InboundEventListener.SCHEMA_VERSION, 1)
                 .build());
     }
 
@@ -298,7 +327,7 @@ class UserDeactivatedListenerIntegrationTest {
         assertDeadLetteredAtOnce(MessageBuilder.withBody(
                         ("{\"userId\":\"" + UUID.randomUUID() + "\",\"deactivatedBy\":\"" + administratorId
                                 + "\"}").getBytes(StandardCharsets.UTF_8))
-                .setHeader(RabbitOutboxMessageSender.SCHEMA_VERSION, 1)
+                .setHeader(InboundEventListener.SCHEMA_VERSION, 1)
                 .build());
     }
 
@@ -309,7 +338,7 @@ class UserDeactivatedListenerIntegrationTest {
                         ("{\"userId\":\"" + UUID.randomUUID() + "\",\"deactivatedBy\":\"" + administratorId
                                 + "\"}").getBytes(StandardCharsets.UTF_8))
                 .setMessageId(UUID.randomUUID().toString())
-                .setHeader(RabbitOutboxMessageSender.SCHEMA_VERSION, 2)
+                .setHeader(InboundEventListener.SCHEMA_VERSION, 2)
                 .build());
     }
 }

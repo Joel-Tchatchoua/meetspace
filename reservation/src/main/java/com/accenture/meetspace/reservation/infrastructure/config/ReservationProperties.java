@@ -41,10 +41,6 @@ public record ReservationProperties(@DefaultValue Booking booking, @DefaultValue
                        @DefaultValue("30 * * * * *") String completionCron) {
     }
 
-    public record Listeners(@DefaultValue("true") boolean enabled,
-                            @DefaultValue("3") int maxRetries,
-                            @DefaultValue("1s") Duration retryDelay,
-                            @DefaultValue("10s") Duration maxRetryDelay,
-                            @DefaultValue("meetspace.events.dlx") String deadLetterExchange) {
+    public record Listeners(@DefaultValue("true") boolean enabled) {
     }
 }
