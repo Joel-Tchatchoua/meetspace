@@ -78,6 +78,17 @@ public final class InMemoryReservationRepository implements ReservationRepositor
                 .toList();
     }
 
+    @Override
+    public List<ReservationId> upcomingOrganizedBy(UUID organizerId, Instant now) {
+        return reservations.values().stream()
+                .filter(reservation -> reservation.organizerId().equals(organizerId))
+                .filter(reservation -> reservation.status() == ReservationStatus.CONFIRMED)
+                .filter(reservation -> reservation.slot().start().isAfter(now))
+                .sorted(Comparator.comparing(reservation -> reservation.slot().start()))
+                .map(Reservation.Snapshot::id)
+                .toList();
+    }
+
     public Optional<Reservation.Snapshot> stored(ReservationId id) {
         return Optional.ofNullable(reservations.get(id));
     }

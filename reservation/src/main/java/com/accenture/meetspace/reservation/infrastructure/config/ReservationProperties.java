@@ -12,7 +12,7 @@ import java.util.Set;
 
 @ConfigurationProperties("meetspace.reservation")
 public record ReservationProperties(@DefaultValue Booking booking, @DefaultValue CheckIn checkIn,
-                                    @DefaultValue Jobs jobs) {
+                                    @DefaultValue Jobs jobs, @DefaultValue Listeners listeners) {
 
     public record Booking(@DefaultValue("15m") Duration minDuration,
                           @DefaultValue("4h") Duration maxDuration,
@@ -39,5 +39,12 @@ public record ReservationProperties(@DefaultValue Booking booking, @DefaultValue
                        @DefaultValue("500") int batchSize,
                        @DefaultValue("0 * * * * *") String noShowCron,
                        @DefaultValue("30 * * * * *") String completionCron) {
+    }
+
+    public record Listeners(@DefaultValue("true") boolean enabled,
+                            @DefaultValue("3") int maxRetries,
+                            @DefaultValue("1s") Duration retryDelay,
+                            @DefaultValue("10s") Duration maxRetryDelay,
+                            @DefaultValue("meetspace.events.dlx") String deadLetterExchange) {
     }
 }

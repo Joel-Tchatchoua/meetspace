@@ -5,8 +5,9 @@ import com.accenture.meetspace.bootstrap.application.query.Pagination;
 import com.accenture.meetspace.user.profile.application.port.out.reader.UserReader;
 import com.accenture.meetspace.user.profile.application.port.out.repository.UserRepository;
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.DirectoryEntry;
-import com.accenture.meetspace.user.profile.application.usecases.query.user.ListUsersQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQuery;
+import com.accenture.meetspace.user.profile.application.usecases.query.identity.UserIdentity;
+import com.accenture.meetspace.user.profile.application.usecases.query.user.ListUsersQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.UserView;
 import com.accenture.meetspace.user.profile.domain.entities.Admin;
 import com.accenture.meetspace.user.profile.domain.entities.Employee;
@@ -18,7 +19,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public final class InMemoryUserRepository implements UserRepository, UserReader {
 
@@ -119,6 +122,21 @@ public final class InMemoryUserRepository implements UserRepository, UserReader 
                 .filter(row -> row.user().username().equals(username))
                 .findFirst()
                 .map(row -> User.restore(row.user()));
+    }
+
+    @Override
+    public Optional<UserIdentity> findIdentityByUsername(String username) {
+        return rows.values().stream()
+                .filter(row -> row.user().username().equals(username))
+                .findFirst()
+                .map(row -> new UserIdentity(row.user().id(), row.user().username(), row.user().active()));
+    }
+
+    @Override
+    public Map<UUID, String> usernamesOf(Set<UUID> ids) {
+        return rows.values().stream()
+                .filter(row -> ids.contains(row.user().id()))
+                .collect(Collectors.toUnmodifiableMap(row -> row.user().id(), row -> row.user().username()));
     }
 
     public void failOnSaveWith(RuntimeException failure) {

@@ -4,6 +4,9 @@ import com.accenture.meetspace.bootstrap.application.command.CommandHandlerRegis
 import com.accenture.meetspace.bootstrap.application.query.QueryHandlerRegistration;
 import com.accenture.meetspace.bootstrap.domain.DomainEventPublisher;
 import com.accenture.meetspace.reservation.application.port.out.repository.ReservationRepository;
+import com.accenture.meetspace.reservation.application.usecases.command.cancelupcoming.CancelUpcomingReservationsCommand;
+import com.accenture.meetspace.reservation.application.usecases.command.cancelupcoming.CancelUpcomingReservationsCommandHandler;
+import com.accenture.meetspace.reservation.application.usecases.command.cancelupcoming.CancelUpcomingReservationsResponse;
 import com.accenture.meetspace.reservation.application.usecases.command.complete.CompleteReservationCommand;
 import com.accenture.meetspace.reservation.application.usecases.command.complete.CompleteReservationCommandHandler;
 import com.accenture.meetspace.reservation.application.usecases.command.complete.CompleteReservationResponse;
@@ -38,6 +41,14 @@ public class ReservationLifecycleHandlersConfiguration {
             ReservationRepository reservationRepository, DomainEventPublisher eventPublisher, Clock clock) {
         return new CommandHandlerRegistration<>(CompleteReservationCommand.class,
                 new CompleteReservationCommandHandler(reservationRepository, eventPublisher, clock));
+    }
+
+    @Bean
+    CommandHandlerRegistration<CancelUpcomingReservationsCommand, CancelUpcomingReservationsResponse>
+    cancelUpcomingReservations(ReservationRepository reservationRepository, DomainEventPublisher eventPublisher,
+                               Clock clock) {
+        return new CommandHandlerRegistration<>(CancelUpcomingReservationsCommand.class,
+                new CancelUpcomingReservationsCommandHandler(reservationRepository, eventPublisher, clock));
     }
 
     @Bean

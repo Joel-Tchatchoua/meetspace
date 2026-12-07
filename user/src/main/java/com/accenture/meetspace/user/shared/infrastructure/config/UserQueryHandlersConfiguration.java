@@ -4,17 +4,26 @@ import com.accenture.meetspace.bootstrap.application.query.PageResponse;
 import com.accenture.meetspace.bootstrap.application.query.QueryHandlerRegistration;
 import com.accenture.meetspace.user.profile.application.port.out.reader.UserReader;
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.DirectoryEntry;
+import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQuery;
+import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQueryHandler;
+import com.accenture.meetspace.user.profile.application.usecases.query.identity.FindUserByUsernameQuery;
+import com.accenture.meetspace.user.profile.application.usecases.query.identity.FindUserByUsernameQueryHandler;
+import com.accenture.meetspace.user.profile.application.usecases.query.identity.FindUsernamesQuery;
+import com.accenture.meetspace.user.profile.application.usecases.query.identity.FindUsernamesQueryHandler;
+import com.accenture.meetspace.user.profile.application.usecases.query.identity.UserIdentity;
 import com.accenture.meetspace.user.profile.application.usecases.query.profile.GetProfileQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.profile.GetProfileQueryHandler;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.GetUserQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.GetUserQueryHandler;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.ListUsersQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.ListUsersQueryHandler;
-import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQuery;
-import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQueryHandler;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.UserView;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 @Configuration(proxyBeanMethods = false)
 public class UserQueryHandlersConfiguration {
@@ -39,5 +48,17 @@ public class UserQueryHandlersConfiguration {
             UserReader userReader) {
         return new QueryHandlerRegistration<>(SearchDirectoryQuery.class,
                 new SearchDirectoryQueryHandler(userReader));
+    }
+
+    @Bean
+    QueryHandlerRegistration<FindUserByUsernameQuery, Optional<UserIdentity>> findUserByUsername(
+            UserReader userReader) {
+        return new QueryHandlerRegistration<>(FindUserByUsernameQuery.class,
+                new FindUserByUsernameQueryHandler(userReader));
+    }
+
+    @Bean
+    QueryHandlerRegistration<FindUsernamesQuery, Map<UUID, String>> findUsernames(UserReader userReader) {
+        return new QueryHandlerRegistration<>(FindUsernamesQuery.class, new FindUsernamesQueryHandler(userReader));
     }
 }

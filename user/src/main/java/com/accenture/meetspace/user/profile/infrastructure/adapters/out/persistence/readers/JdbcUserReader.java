@@ -1,12 +1,13 @@
 package com.accenture.meetspace.user.profile.infrastructure.adapters.out.persistence.readers;
 
 import com.accenture.meetspace.bootstrap.application.query.PageResponse;
-import com.accenture.meetspace.bootstrap.application.query.Pagination;
 import com.accenture.meetspace.bootstrap.application.query.PaginatedQuery;
+import com.accenture.meetspace.bootstrap.application.query.Pagination;
 import com.accenture.meetspace.user.profile.application.port.out.reader.UserReader;
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.DirectoryEntry;
-import com.accenture.meetspace.user.profile.application.usecases.query.user.ListUsersQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQuery;
+import com.accenture.meetspace.user.profile.application.usecases.query.identity.UserIdentity;
+import com.accenture.meetspace.user.profile.application.usecases.query.user.ListUsersQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.UserView;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
 import org.springframework.jdbc.core.RowMapper;
@@ -16,8 +17,10 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -78,6 +81,27 @@ public class JdbcUserReader implements UserReader {
                 new MapSqlParameterSource("name", query.name()), (row, rowNumber) -> new DirectoryEntry(
                         UUID.fromString(row.getString("id")), row.getString("username"),
                         row.getString("first_name"), row.getString("last_name")));
+    }
+
+    @Override
+    public Optional<UserIdentity> findIdentityByUsername(String username) {
+        return jdbc.query("select u.id, u.username, u.active\n" + FROM_USERS + "   and u.username = :username\n",
+                        new MapSqlParameterSource("username", username), (row, rowNumber) -> new UserIdentity(
+                                UUID.fromString(row.getString("id")), row.getString("username"),
+                                row.getBoolean("active")))
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public Map<UUID, String> usernamesOf(Set<UUID> ids) {
+        var usernames = new HashMap<UUID, String>();
+        jdbc.query("select u.id, u.username\n" + FROM_USERS + "   and u.id in (:ids)\n",
+                new MapSqlParameterSource("ids", ids.stream().map(UUID::toString).toList()),
+                row -> {
+                    usernames.put(UUID.fromString(row.getString("id")), row.getString("username"));
+                });
+        return Map.copyOf(usernames);
     }
 
     private static void contains(StringBuilder where, MapSqlParameterSource parameters, String column, String value) {

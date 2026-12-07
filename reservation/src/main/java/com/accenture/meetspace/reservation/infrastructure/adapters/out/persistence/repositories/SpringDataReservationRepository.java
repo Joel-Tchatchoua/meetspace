@@ -77,4 +77,14 @@ public interface SpringDataReservationRepository extends JpaRepository<Reservati
              order by r.endAt, r.id
             """)
     List<String> findIdsEndedBy(@Param("status") ReservationStatus status, @Param("now") Instant now, Limit limit);
+
+    @Query("""
+            select r.id from ReservationModel r
+             where r.organizerId = :organizerId
+               and r.status = :status
+               and r.startAt > :now
+             order by r.startAt, r.id
+            """)
+    List<String> findIdsOrganizedFrom(@Param("organizerId") String organizerId,
+                                      @Param("status") ReservationStatus status, @Param("now") Instant now);
 }

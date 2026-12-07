@@ -19,9 +19,11 @@ class MonolithUsers {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    void admin(String username) {
-        transaction.executeWithoutResult(status -> userRepository.save(Admin.create(UUID.randomUUID(),
-                UUID.randomUUID(), username, username + "@accenture.com", "Test", username)));
+    UUID admin(String username) {
+        var id = UUID.randomUUID();
+        transaction.executeWithoutResult(status -> userRepository.save(Admin.create(id, UUID.randomUUID(),
+                username, username + "@accenture.com", "Test", username)));
+        return id;
     }
 
     UUID employee(String username) {

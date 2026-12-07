@@ -25,4 +25,6 @@ public interface ReservationRepository {
     List<ReservationId> confirmedStartedBefore(Instant threshold, int limit);
 
     List<ReservationId> checkedInEndedBy(Instant now, int limit);
+
+    List<ReservationId> upcomingOrganizedBy(UUID organizerId, Instant now);
 }

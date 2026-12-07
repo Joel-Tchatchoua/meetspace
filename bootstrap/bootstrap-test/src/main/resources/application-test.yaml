@@ -18,3 +18,5 @@ meetspace:
   reservation:
     jobs:
       enabled: false
+    listeners:
+      enabled: false

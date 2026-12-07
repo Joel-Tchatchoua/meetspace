@@ -270,6 +270,43 @@ class JpaReservationRepositoryTest {
     }
 
     @Nested
+    @DisplayName("upcomingOrganizedBy")
+    class UpcomingOrganizedBy {
+
+        @Test
+        @DisplayName("lists the confirmed reservations of the organizer that start after now, earliest first")
+        void listsTheUpcomingConfirmedReservations() {
+            var afternoon = booked("14:00", "15:00");
+            var morning = booked("09:00", "10:00");
+            repository.save(afternoon);
+            repository.save(morning);
+            repository.save(withStatus(booked("11:00", "12:00"), ReservationStatus.CANCELLED));
+            repository.save(booked(OTHER_ROOM_ID, UUID.randomUUID(), "09:00", "10:00", List.of()));
+            flushAndClear();
+
+            var upcoming = repository.upcomingOrganizedBy(ORGANIZER_ID, MONDAY_10_AM);
+
+            assertThat(upcoming).containsExactly(morning.snapshot().id(), afternoon.snapshot().id());
+        }
+
+        @Test
+        @DisplayName("leaves out the reservations starting at now or before, whatever their status")
+        void leavesOutTheStartedReservations() {
+            var started = booked("09:00", "10:00");
+            var checkedIn = withStatus(booked("10:00", "11:00"), ReservationStatus.CHECKED_IN);
+            var later = booked("12:00", "13:00");
+            repository.save(started);
+            repository.save(checkedIn);
+            repository.save(later);
+            flushAndClear();
+
+            var upcoming = repository.upcomingOrganizedBy(ORGANIZER_ID, started.snapshot().slot().start());
+
+            assertThat(upcoming).containsExactly(later.snapshot().id());
+        }
+    }
+
+    @Nested
     @DisplayName("agendaOf")
     class AgendaOf {
 

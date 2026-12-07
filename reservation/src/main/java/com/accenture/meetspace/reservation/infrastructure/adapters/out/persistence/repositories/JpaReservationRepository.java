@@ -89,6 +89,12 @@ public class JpaReservationRepository implements ReservationRepository {
         return reservationIds(jpaRepository.findIdsEndedBy(ReservationStatus.CHECKED_IN, now, Limit.of(limit)));
     }
 
+    @Override
+    public List<ReservationId> upcomingOrganizedBy(UUID organizerId, Instant now) {
+        return reservationIds(jpaRepository.findIdsOrganizedFrom(organizerId.toString(), ReservationStatus.CONFIRMED,
+                now));
+    }
+
     private static List<ReservationId> reservationIds(List<String> ids) {
         return ids.stream().map(id -> ReservationId.of(UUID.fromString(id))).toList();
     }
