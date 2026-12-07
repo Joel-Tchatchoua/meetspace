@@ -1,0 +1,32 @@
+package com.accenture.meetspace.reservation.units.stubs;
+
+import com.accenture.meetspace.reservation.application.port.out.room.RoomCatalog;
+import com.accenture.meetspace.reservation.domain.exceptions.RoomServiceUnavailableException;
+import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+public final class InMemoryRoomCatalog implements RoomCatalog {
+
+    private final Map<UUID, RoomDetails> rooms = new HashMap<>();
+    private boolean available = true;
+
+    public void add(RoomDetails room) {
+        rooms.put(room.roomId(), room);
+    }
+
+    public void goDown() {
+        available = false;
+    }
+
+    @Override
+    public Optional<RoomDetails> findById(UUID roomId) {
+        if (!available) {
+            throw new RoomServiceUnavailableException();
+        }
+        return Optional.ofNullable(rooms.get(roomId));
+    }
+}
