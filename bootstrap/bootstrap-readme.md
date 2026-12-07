@@ -1,0 +1,144 @@
+# Bootstrap — Socle commun
+
+Référence de ce que les modules partagent : bus, transactions, erreurs, sécurité, messagerie et outillage de test. Les règles métier vivent dans les modules (`room-readme.md`, `user-readme.md`, `reservation-readme.md`).
+
+## 1. Découpage
+
+| Module Maven | Rôle |
+|---|---|
+| `bootstrap-core` | Abstractions du domaine et de l'application, bus, erreurs, sécurité, outbox, consommation d'événements. Chargé par auto-configuration (`BootstrapAutoConfiguration`) |
+| `bootstrap-test` | Outillage de test partagé : annotations `@E2ETest` et `@JpaIntegrationTest`, nettoyage de la base, JWT de test, broker RabbitMQ de test, profil `test` |
+| `bootstrap-app` | Le monolithe : assemble `room`, `user` et `reservation`, et porte les adaptateurs qui relient leurs ports entre eux |
+
+Règle de dépendance : un module métier ne dépend que de `bootstrap-core` (et de `bootstrap-test` en test). Seul `bootstrap-app` connaît plusieurs modules.
+
+## 2. Domaine et application
+
+- `AggregateRoot` enregistre des `DomainEvent` ; le handler les récupère avec `pullDomainEvents()` et les publie par `DomainEventPublisher`.
+- Exceptions du domaine, avec un code lisible par une machine : `NotFoundException` (404), `BusinessRuleViolationException` (409), `DomainValidationException` (400), et `DomainException` pour le reste.
+- `Command<R>` / `CommandHandler` / `CommandBus`, `Query<R>` / `QueryHandler` / `QueryBus`. Un module enregistre ses handlers par des beans `CommandHandlerRegistration` et `QueryHandlerRegistration`.
+- `CommandPreconditions` et `InvalidCommandException` / `InvalidQueryException` valident les commandes et les queries dès leur construction (400).
+
+### Transactions
+
+| Bus | Transaction | Traductions |
+|---|---|---|
+| `CommandHandlerBus` | Une transaction par commande (`REQUIRED` : rejoint une transaction déjà ouverte, par exemple celle de l'inbox) | Verrouillage optimiste → `ConcurrentUpdateException` (409) ; autre erreur d'accès aux données → `TransactionalException` (500) |
+| `QueryHandlerBus` | Transaction en lecture seule | Tri sur une colonne hors liste blanche → `InvalidQueryException` (400) |
+
+### Pagination
+
+`PaginatedQuery`, `Pagination` (`page`, `size`, `sort`, résolus depuis la requête HTTP) et `PageResponse`. Chaque query déclare ses colonnes triables ; `orderBy(tieBreaker)` ajoute toujours un critère de départage pour un ordre stable.
+
+## 3. Web et sécurité
+
+- Erreurs au format **Problem Details (RFC 9457)** : `ProblemDetailsExceptionHandler` fait la traduction générique ; chaque module l'étend pour ses propres exceptions et y met son nom de service.
+- Les rôles sont lus dans `realm_access.roles` du JWT Keycloak, le nom d'utilisateur dans `preferred_username`.
+- `AuthenticatedUser.ID_ATTRIBUTE` : attribut de requête où le module `user` range l'identifiant du profil de l'appelant ; les autres modules le lisent avec `@RequestAttribute` et ne connaissent jamais Keycloak.
+- Les API sont versionnées par chemin (`/api/v1/...`).
+
+## 4. Publier un événement : l'outbox
+
+```
+handler ──publish──▶ OutboxDomainEventPublisher ──(même transaction)──▶ outbox_events
+                                                                           │
+                         OutboxRelay (toutes les secondes) ◀────────────────┘
+                                │
+                                ▼
+            exchange topic meetspace.events, routing key = type de l'événement
+```
+
+1. `OutboxDomainEventPublisher` exige une transaction ouverte (`Propagation.MANDATORY`) : un événement ne peut pas être publié hors de la transaction qui change l'état.
+2. Un `IntegrationEventTranslator` par événement de domaine fixe le **contrat externe** : type, version de schéma, type et identifiant d'entité, payload. Le domaine peut évoluer sans casser les consommateurs.
+3. `OutboxRelay` verrouille les événements en attente (`for update skip locked`), **un seul par entité à la fois et dans l'ordre** : un événement n'est envoyé que si tous les précédents de la même entité sont publiés. Plusieurs instances peuvent tourner en parallèle.
+4. `RabbitOutboxMessageSender` attend la **confirmation du broker** (publisher confirms + mandatory). Broker injoignable : le relais s'arrête et reprend au passage suivant. Refus : la tentative est comptée ; après `max-attempts` (10), l'événement est **parqué** et bloque son entité, ce qui est journalisé en `ERROR`.
+5. `OutboxPurger` supprime chaque nuit les événements publiés depuis plus de 7 jours.
+
+Message AMQP : `messageId` = identifiant de l'événement, `type` = type de l'événement, corps JSON, en-têtes `entity_id`, `entity_type`, `sequence`, `schema_version`, livraison persistante.
+
+Réglages sous `meetspace.outbox.*` ; `meetspace.outbox.relay.enabled=false` coupe le relais et la purge.
+
+## 5. Consommer un événement
+
+Un module déclare une souscription ; `bootstrap-core` fait le reste.
+
+```java
+@Bean
+EventSubscription userDeactivatedSubscription(CommandBus commandBus) {
+    return new EventSubscription("reservation.user-deactivated", new UserDeactivatedHandler(commandBus));
+}
+
+public class UserDeactivatedHandler extends InboundEventHandler<UserDeactivated> {
+    UserDeactivatedHandler(CommandBus commandBus) { super("user.deactivated", 1, UserDeactivated.class); … }
+    protected void validate(UserDeactivated event) { … throw unreadable("…"); }
+    protected void handle(UUID eventId, UserDeactivated event) { commandBus.dispatch(…); }
+}
+```
+
+### Topologie déclarée par `EventConsumersConfiguration`
+
+| Élément | Nom | Propriétés |
+|---|---|---|
+| Queue | `<queue>` | Durable, **un seul consommateur actif** (`x-single-active-consumer`), dead-letter vers le DLX avec la routing key `<queue>` |
+| Binding | `meetspace.events` → `<queue>` | Routing key = type de l'événement |
+| Dead-letter exchange | `meetspace.events.dlx` | Direct, durable, partagé par toutes les souscriptions |
+| DLQ | `<queue>.dlq` | Durable, liée au DLX avec la routing key `<queue>` |
+
+Un container par souscription, prefetch 1, démarré en dernier et arrêté en premier (`SmartLifecycle`). Deux souscriptions sur la même queue font échouer le démarrage.
+
+### Traitement d'un message (`InboundEventListener`)
+
+1. **Lecture de l'enveloppe** : routing key = type attendu, `messageId` présent et UUID, `schema_version` = version attendue, payload JSON non vide, puis `validate` du handler. Tout échec lève `UnreadableEventException` : le message part **directement** en DLQ, sans retry.
+2. **Inbox** : `Inbox.consumeOnce(eventId, queue, handle)` insère `(event_id, consumer)` dans `processed_events` et appelle le handler **dans la même transaction**. Une clé déjà présente signifie « déjà traité » : le message est acquitté sans rien faire. Si le handler échoue, la transaction est annulée avec la ligne d'inbox, et le message peut être retraité.
+3. **Retries** : toute autre exception est retentée `max-retries` fois (3) avec un backoff exponentiel (1 s, ×2, plafonné à 10 s), puis le message est rejeté vers la DLQ.
+
+Réglages sous `meetspace.messaging.consumers.*` (`max-retries`, `retry-delay`, `max-retry-delay`, `dead-letter-exchange`). Chaque module garde un interrupteur pour ses souscriptions (par exemple `meetspace.reservation.listeners.enabled`).
+
+### Garanties de bout en bout
+
+- **Au moins une fois** côté relais (un crash entre l'envoi et le marquage renvoie l'événement), **exactement un effet** côté consommateur grâce à l'inbox.
+- **Ordre** par entité côté relais ; un seul consommateur actif par queue côté réception.
+- Un message en DLQ n'est rejoué par personne : il faut l'inspecter et le republier à la main.
+
+## 6. Relier deux modules dans le monolithe
+
+Un module exprime son besoin par un port (`application/port/out`) et fournit un adaptateur par défaut `Unavailable…` (503) en `@ConditionalOnMissingBean`, déclaré dans une auto-configuration. `bootstrap-app` le remplace par un adaptateur réel qui interroge l'autre module **par son `QueryBus`**, jamais par ses classes internes :
+
+| Port | Module | Adaptateur dans `bootstrap-app` | Query appelée |
+|---|---|---|---|
+| `SiteCatalog` | `user` | `RoomSiteCatalog` | `GetSiteQuery` (room) |
+| `RoomCatalog` | `reservation` | `RoomReservationCatalog` | `GetRoomQuery` (room) |
+| `UserDirectory` | `reservation` | `UserProfileDirectory` | `FindUserByUsernameQuery`, `FindUsernamesQuery` (user) |
+
+Les adaptateurs reçoivent un `@Lazy QueryBus` : des handlers de queries dépendent eux-mêmes de ces ports, et le `QueryHandlerBus` a besoin de tous les handlers pour être construit. Sans `@Lazy`, la création des beans tourne en rond.
+
+Passer en microservices revient à remplacer ces adaptateurs par des clients HTTP ; les événements passent déjà par RabbitMQ.
+
+## 7. Base de données
+
+- Une seule base, un seul historique Flyway, des versions numérotées sur tous les modules : `V1` room, `V2` user, `V3`, `V5`, `V6` reservation, `V4` outbox et `V7` inbox (bootstrap-core).
+- Les `Instant` sont stockés en UTC (`datetime(6)`). Les lectures JDBC utilisent un `Calendar` UTC.
+- `BaseModel` porte l'identifiant, `created_at`, `updated_at` et `deleted_at` (soft delete) ; `VersionModel` y ajoute la version de verrouillage optimiste.
+
+## 8. Tests
+
+| Outil | Usage |
+|---|---|
+| `@E2ETest` | Application complète sur un port aléatoire, `RestTestClient`, profil `test`, base vidée avant chaque test |
+| `@JpaIntegrationTest` | Tranche JPA sur MySQL, profil `test`, base vidée avant chaque test |
+| `TestJwtConfiguration`, `TestJwts` | JWT signés localement, au format Keycloak |
+| `RabbitTestBroker`, `RabbitTestBrokerConfiguration` | Broker RabbitMQ partagé par la JVM de test (Testcontainers, ou broker local si `-Dmeetspace.test.rabbitmq.host` est fourni) |
+
+Le profil `test` utilise MySQL par Testcontainers, coupe le relais de l'outbox, les jobs et les consommateurs d'événements. Un test qui en a besoin les réactive explicitement (`@TestPropertySource`).
+
+Sans Docker, avec MySQL et RabbitMQ locaux :
+
+```bash
+./mvnw test -pl reservation \
+  -Dspring.datasource.url=jdbc:mysql://localhost:3306/meetspace_test \
+  -Dspring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver \
+  -Dspring.datasource.username=… -Dspring.datasource.password=… \
+  -Dmeetspace.test.rabbitmq.host=localhost
+```
+
+Attention aux `@Nested` dans une classe qui démarre des consommateurs : si le contexte n'est pas partagé, deux containers consomment la même queue et faussent les assertions. Les tests de consommation restent donc à plat.
