@@ -26,6 +26,10 @@ public final class InMemoryRoomCatalog implements RoomCatalog {
         available = false;
     }
 
+    public void comeBack() {
+        available = true;
+    }
+
     @Override
     public Optional<RoomDetails> findById(UUID roomId) {
         if (!available) {
