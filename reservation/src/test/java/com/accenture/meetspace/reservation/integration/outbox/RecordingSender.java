@@ -1,8 +1,9 @@
 package com.accenture.meetspace.reservation.integration.outbox;
 
+import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.BrokerUnavailableException;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxMessage;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxMessageSender;
-import org.springframework.amqp.AmqpIOException;
+import org.springframework.amqp.AmqpException;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -16,7 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 final class RecordingSender implements OutboxMessageSender {
 
     private final List<OutboxMessage> sent = Collections.synchronizedList(new ArrayList<>());
-    private final Set<UUID> unreachableEntities = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> refusedEntities = ConcurrentHashMap.newKeySet();
+    private volatile boolean brokerDown;
     private final Duration latency;
 
     RecordingSender() {
@@ -27,12 +29,20 @@ final class RecordingSender implements OutboxMessageSender {
         this.latency = latency;
     }
 
-    void breakDownFor(UUID entityId) {
-        unreachableEntities.add(entityId);
+    void refuseEventsOf(UUID entityId) {
+        refusedEntities.add(entityId);
     }
 
-    void recoverFor(UUID entityId) {
-        unreachableEntities.remove(entityId);
+    void acceptEventsOf(UUID entityId) {
+        refusedEntities.remove(entityId);
+    }
+
+    void brokerGoesDown() {
+        brokerDown = true;
+    }
+
+    void brokerComesBack() {
+        brokerDown = false;
     }
 
     List<OutboxMessage> sent() {
@@ -47,8 +57,11 @@ final class RecordingSender implements OutboxMessageSender {
 
     @Override
     public void send(OutboxMessage message) {
-        if (unreachableEntities.contains(message.entityId())) {
-            throw new AmqpIOException(new IOException("broker unreachable"));
+        if (brokerDown) {
+            throw new BrokerUnavailableException("Cannot reach the broker", new IOException("connection refused"));
+        }
+        if (refusedEntities.contains(message.entityId())) {
+            throw new AmqpException("Broker refused event " + message.eventId() + ": message too large");
         }
         pause();
         sent.add(message);

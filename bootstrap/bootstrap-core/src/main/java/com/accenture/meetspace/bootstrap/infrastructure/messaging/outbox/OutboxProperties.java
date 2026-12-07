@@ -6,16 +6,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import java.time.Duration;
 
 @ConfigurationProperties("meetspace.outbox")
-public record OutboxProperties(@DefaultValue("rabbit") Sender sender,
-                               @DefaultValue("meetspace.events") String exchange,
+public record OutboxProperties(@DefaultValue("meetspace.events") String exchange,
                                @DefaultValue("5s") Duration confirmTimeout,
                                @DefaultValue Relay relay,
                                @DefaultValue Purge purge) {
-
-    public enum Sender {
-        RABBIT,
-        LOG
-    }
 
     public record Relay(@DefaultValue("true") boolean enabled,
                         @DefaultValue("1s") Duration pollInterval,

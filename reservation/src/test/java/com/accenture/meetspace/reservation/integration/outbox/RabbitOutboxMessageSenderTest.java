@@ -1,5 +1,6 @@
 package com.accenture.meetspace.reservation.integration.outbox;
 
+import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.BrokerUnavailableException;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxMessage;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxProperties;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.rabbit.RabbitOutboxMessageSender;
@@ -60,8 +61,8 @@ class RabbitOutboxMessageSenderTest {
     }
 
     private RabbitOutboxMessageSender sender(String exchange) {
-        return new RabbitOutboxMessageSender(connectionFactory, new OutboxProperties(OutboxProperties.Sender.RABBIT,
-                exchange, Duration.ofSeconds(5), null, null));
+        return new RabbitOutboxMessageSender(connectionFactory, new OutboxProperties(exchange,
+                Duration.ofSeconds(5), null, null));
     }
 
     private String queueBoundTo(String exchange, String routingKey) {
@@ -120,7 +121,23 @@ class RabbitOutboxMessageSenderTest {
     void failsWhenTheBrokerRefusesTheMessage() {
         var sender = sender("meetspace.events.missing." + UUID.randomUUID());
 
-        assertThatThrownBy(() -> sender.send(message(UUID.randomUUID(), 1))).isInstanceOf(AmqpException.class);
+        assertThatThrownBy(() -> sender.send(message(UUID.randomUUID(), 1)))
+                .isInstanceOf(AmqpException.class)
+                .isNotInstanceOf(BrokerUnavailableException.class);
+    }
+
+    @Test
+    @DisplayName("reports an unreachable broker, which says nothing about the event")
+    void reportsAnUnreachableBroker() {
+        var unreachable = new CachingConnectionFactory("localhost", 1);
+        unreachable.setPublisherConfirmType(CachingConnectionFactory.ConfirmType.CORRELATED);
+        unreachable.setPublisherReturns(true);
+        var sender = new RabbitOutboxMessageSender(unreachable, new OutboxProperties(exchange, Duration.ofSeconds(5),
+                null, null));
+
+        assertThatThrownBy(() -> sender.send(message(UUID.randomUUID(), 1)))
+                .isInstanceOf(BrokerUnavailableException.class);
+        unreachable.destroy();
     }
 
     @Test
@@ -129,7 +146,7 @@ class RabbitOutboxMessageSenderTest {
         var withoutConfirms = new CachingConnectionFactory("localhost");
 
         assertThatThrownBy(() -> new RabbitOutboxMessageSender(withoutConfirms, new OutboxProperties(
-                OutboxProperties.Sender.RABBIT, exchange, Duration.ofSeconds(5), null, null)))
+                exchange, Duration.ofSeconds(5), null, null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("publisher-confirm-type=correlated");
         withoutConfirms.destroy();

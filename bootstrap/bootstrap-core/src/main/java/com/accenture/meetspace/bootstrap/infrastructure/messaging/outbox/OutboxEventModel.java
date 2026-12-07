@@ -73,9 +73,9 @@ public class OutboxEventModel extends BaseModel {
         lastError = null;
     }
 
-    void recordFailure(Exception failure) {
+    void recordRefusal(Exception refusal) {
         attempts++;
-        var message = failure.getClass().getName() + ": " + failure.getMessage();
+        var message = refusal.getClass().getName() + ": " + refusal.getMessage();
         lastError = message.length() > LAST_ERROR_LENGTH ? message.substring(0, LAST_ERROR_LENGTH) : message;
     }
 

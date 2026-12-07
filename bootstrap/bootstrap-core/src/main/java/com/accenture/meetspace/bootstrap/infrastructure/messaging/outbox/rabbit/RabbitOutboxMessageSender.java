@@ -1,12 +1,13 @@
 package com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.rabbit;
 
+import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.BrokerUnavailableException;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxMessage;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxMessageSender;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.AmqpTimeoutException;
+import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
@@ -49,7 +50,11 @@ public class RabbitOutboxMessageSender implements OutboxMessageSender {
     @Override
     public void send(OutboxMessage message) {
         var correlation = new CorrelationData(message.eventId().toString());
-        rabbitTemplate.send(exchange, message.eventType(), toAmqp(message), correlation);
+        try {
+            rabbitTemplate.send(exchange, message.eventType(), toAmqp(message), correlation);
+        } catch (AmqpConnectException unreachable) {
+            throw new BrokerUnavailableException("Cannot reach the broker", unreachable);
+        }
         var confirm = awaitConfirm(correlation);
         if (!confirm.ack()) {
             throw new AmqpException("Broker refused event " + message.eventId() + ": " + confirm.reason());
@@ -64,10 +69,10 @@ public class RabbitOutboxMessageSender implements OutboxMessageSender {
         try {
             return correlation.getFuture().get(confirmTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            throw new AmqpTimeoutException("No broker confirm within " + confirmTimeout, e);
+            throw new BrokerUnavailableException("No broker confirm within " + confirmTimeout, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new AmqpException("Interrupted while waiting for the broker confirm", e);
+            throw new BrokerUnavailableException("Interrupted while waiting for the broker confirm", e);
         } catch (ExecutionException e) {
             throw new AmqpException("Broker confirm failed", e.getCause());
         }

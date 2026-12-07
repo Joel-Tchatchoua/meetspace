@@ -40,27 +40,33 @@ public class OutboxRelay {
 
     public int relayBatch() {
         var relayed = transactionTemplate.execute(status -> {
-            var heads = store.lockPendingHeads(settings.maxAttempts(), settings.batchSize());
-            heads.forEach(this::relay);
-            return heads.size();
+            var published = 0;
+            for (var event : store.lockPendingHeads(settings.maxAttempts(), settings.batchSize())) {
+                try {
+                    sender.send(event.toMessage());
+                    event.markPublished(clock.instant());
+                    published++;
+                } catch (BrokerUnavailableException unavailable) {
+                    LOGGER.warn("Outbox relay paused, the broker is unavailable: {}", unavailable.getMessage());
+                    break;
+                } catch (RuntimeException refusal) {
+                    recordRefusal(event, refusal);
+                }
+            }
+            return published;
         });
         return relayed == null ? 0 : relayed;
     }
 
-    private void relay(OutboxEventModel event) {
-        try {
-            sender.send(event.toMessage());
-            event.markPublished(clock.instant());
-        } catch (RuntimeException failure) {
-            event.recordFailure(failure);
-            if (event.isParked(settings.maxAttempts())) {
-                LOGGER.error("Outbox event {} of {} {} parked after {} attempts, its entity is blocked: {}",
-                        event.getEventId(), event.getEntityType(), event.getEntityId(), event.getAttempts(),
-                        event.getLastError());
-            } else {
-                LOGGER.warn("Outbox event {} failed on attempt {}: {}", event.getEventId(), event.getAttempts(),
-                        event.getLastError());
-            }
+    private void recordRefusal(OutboxEventModel event, RuntimeException refusal) {
+        event.recordRefusal(refusal);
+        if (event.isParked(settings.maxAttempts())) {
+            LOGGER.error("Outbox event {} of {} {} parked after {} attempts, its entity is blocked: {}",
+                    event.getEventId(), event.getEntityType(), event.getEntityId(), event.getAttempts(),
+                    event.getLastError());
+        } else {
+            LOGGER.warn("Outbox event {} refused on attempt {}: {}", event.getEventId(), event.getAttempts(),
+                    event.getLastError());
         }
     }
 }

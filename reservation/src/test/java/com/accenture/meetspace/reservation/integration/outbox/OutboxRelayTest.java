@@ -65,7 +65,7 @@ class OutboxRelayTest {
     JdbcTemplate jdbc;
 
     private static OutboxProperties properties(int purgeBatchSize) {
-        return new OutboxProperties(OutboxProperties.Sender.LOG, "meetspace.events", Duration.ofSeconds(5),
+        return new OutboxProperties("meetspace.events", Duration.ofSeconds(5),
                 new OutboxProperties.Relay(true, Duration.ofSeconds(1), 100, MAX_ATTEMPTS),
                 new OutboxProperties.Purge(Duration.ofDays(7), "0 0 3 * * *", purgeBatchSize));
     }
@@ -208,29 +208,29 @@ class OutboxRelayTest {
     }
 
     @Nested
-    @DisplayName("on a failure to send")
-    class OnAFailureToSend {
+    @DisplayName("when the broker refuses an event")
+    class WhenTheBrokerRefusesAnEvent {
 
         @Test
-        @DisplayName("records the attempt and holds back only the entity that failed")
-        void holdsBackOnlyTheEntityThatFailed() {
+        @DisplayName("records the attempt and holds back only the entity of that event")
+        void holdsBackOnlyTheEntityOfThatEvent() {
             var sender = new RecordingSender();
             var failing = UUID.randomUUID();
             var healthy = UUID.randomUUID();
             var firstOfFailing = append(failing, NOW.minusSeconds(20));
             var secondOfFailing = append(failing, NOW.minusSeconds(10));
             var ofHealthy = append(healthy);
-            sender.breakDownFor(failing);
+            sender.refuseEventsOf(failing);
 
             relay(sender).relayBatch();
             relay(sender).relayBatch();
 
             assertThat(sender.sentEventIds()).containsExactly(ofHealthy);
             assertThat(attempts(firstOfFailing)).isEqualTo(2);
-            assertThat(lastError(firstOfFailing)).contains("broker unreachable");
+            assertThat(lastError(firstOfFailing)).contains("message too large");
             assertThat(attempts(secondOfFailing)).isZero();
 
-            sender.recoverFor(failing);
+            sender.acceptEventsOf(failing);
             relay(sender).relayBatch();
             relay(sender).relayBatch();
 
@@ -245,17 +245,48 @@ class OutboxRelayTest {
             var failing = UUID.randomUUID();
             var parked = append(failing, NOW.minusSeconds(20));
             append(failing, NOW.minusSeconds(10));
-            sender.breakDownFor(failing);
+            sender.refuseEventsOf(failing);
             for (var attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
                 relay(sender).relayBatch();
             }
 
-            sender.recoverFor(failing);
+            sender.acceptEventsOf(failing);
 
             assertThat(relay(sender).relayBatch()).isZero();
             assertThat(sender.sent()).isEmpty();
             assertThat(attempts(parked)).isEqualTo(MAX_ATTEMPTS);
             assertThat(publishedAt(parked)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("when the broker is unavailable")
+    class WhenTheBrokerIsUnavailable {
+
+        @Test
+        @DisplayName("pauses without counting attempts nor parking anything, then resumes in order")
+        void pausesThenResumesInOrder() {
+            var sender = new RecordingSender();
+            var reservationId = UUID.randomUUID();
+            var first = append(reservationId, NOW.minusSeconds(20));
+            var second = append(reservationId, NOW.minusSeconds(10));
+            var other = append(UUID.randomUUID(), NOW.minusSeconds(15));
+            sender.brokerGoesDown();
+
+            for (var tick = 0; tick < MAX_ATTEMPTS * 3; tick++) {
+                assertThat(relay(sender).relayBatch()).isZero();
+            }
+
+            assertThat(List.of(first, second, other)).allSatisfy(eventId -> {
+                assertThat(attempts(eventId)).isZero();
+                assertThat(lastError(eventId)).isNull();
+            });
+
+            sender.brokerComesBack();
+            relay(sender).relayBatch();
+            relay(sender).relayBatch();
+
+            assertThat(sender.sentEventIds()).containsExactly(first, other, second);
         }
     }
 
