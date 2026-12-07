@@ -11,4 +11,7 @@ spring:
       enabled: false
   config:
     import: "optional:file:./.env[.properties]"
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
 

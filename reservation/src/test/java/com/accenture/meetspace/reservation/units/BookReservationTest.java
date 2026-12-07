@@ -313,6 +313,7 @@ class BookReservationTest {
                             assertThat(event.eventId()).isNotNull();
                             assertThat(event.occurredOn()).isEqualTo(MONDAY_10_AM);
                             assertThat(event.reservationId()).isEqualTo(command.reservationId().value());
+                            assertThat(event.organizerId()).isEqualTo(ORGANIZER_ID);
                             assertThat(event.roomId()).isEqualTo(ROOM_ID);
                             assertThat(event.start()).isEqualTo(Instant.parse("2026-11-03T05:00:00Z"));
                             assertThat(event.end()).isEqualTo(Instant.parse("2026-11-03T06:00:00Z"));

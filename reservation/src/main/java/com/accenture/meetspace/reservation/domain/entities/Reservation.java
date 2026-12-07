@@ -91,8 +91,8 @@ public final class Reservation extends AggregateRoot {
                 slot, meeting.externalGuests(), ReservationStatus.CONFIRMED, invitees.stream()
                 .map(invitee -> Attendee.invite(invitee.userId()))
                 .toList());
-        reservation.record(new ReservationCreated(UUID.randomUUID(), now, id.value(), room.roomId(), slot.start(),
-                slot.end()));
+        reservation.record(new ReservationCreated(UUID.randomUUID(), now, id.value(), organizerId, room.roomId(),
+                slot.start(), slot.end()));
         return reservation;
     }
 

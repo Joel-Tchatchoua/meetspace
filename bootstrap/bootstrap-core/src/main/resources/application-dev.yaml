@@ -26,9 +26,6 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:meetspace}
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration
 server:
   port: ${SERVER_PORT}
 meetspace:

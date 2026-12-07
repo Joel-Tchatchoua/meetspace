@@ -11,3 +11,7 @@ spring:
   test:
     database:
       replace: none
+meetspace:
+  outbox:
+    relay:
+      enabled: false

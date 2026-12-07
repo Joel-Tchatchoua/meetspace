@@ -47,6 +47,27 @@ services:
       retries: 15
       start_period: 30s
 
+  rabbitmq:
+    image: 'rabbitmq:4.1-management'
+    container_name: meetspace-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: '${RABBITMQ_USERNAME}'
+      RABBITMQ_DEFAULT_PASS: '${RABBITMQ_PASSWORD}'
+      RABBITMQ_DEFAULT_VHOST: '${RABBITMQ_VHOST:-/}'
+    ports:
+      - '${RABBITMQ_PORT:-5672}:5672'
+      - '127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672'
+    volumes:
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro,Z
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [ 'CMD', 'rabbitmq-diagnostics', '-q', 'ping' ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   mysql-data:
   keycloak-data:
+  rabbitmq-data:
