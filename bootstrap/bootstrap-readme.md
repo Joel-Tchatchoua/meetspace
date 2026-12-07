@@ -54,7 +54,7 @@ handler ──publish──▶ OutboxDomainEventPublisher ──(même transacti
 4. `RabbitOutboxMessageSender` attend la **confirmation du broker** (publisher confirms + mandatory). Broker injoignable : le relais s'arrête et reprend au passage suivant. Refus : la tentative est comptée ; après `max-attempts` (10), l'événement est **parqué** et bloque son entité, ce qui est journalisé en `ERROR`.
 5. `OutboxPurger` supprime chaque nuit les événements publiés depuis plus de 7 jours.
 
-Message AMQP : `messageId` = identifiant de l'événement, `type` = type de l'événement, corps JSON, en-têtes `entity_id`, `entity_type`, `sequence`, `schema_version`, livraison persistante.
+Message AMQP : `messageId` = identifiant de l'événement, `type` = type de l'événement, corps JSON, en-têtes `entity_id`, `entity_type`, `sequence`, `schema_version` et `traceparent` (§9), livraison persistante.
 
 Réglages sous `meetspace.outbox.*` ; `meetspace.outbox.relay.enabled=false` coupe le relais et la purge.
 
@@ -136,7 +136,48 @@ Configurés une fois dans `bootstrap-core/application.yaml`, pour tous les profi
 - Les sondes sont **publiques** et ne révèlent rien (`show-details` et `show-components` à `never`) : le corps est seulement `{"status":"UP"}` ou `{"status":"DOWN"}`. Seul `health` est exposé sur le web.
 - **Arrêt propre** (`server.shutdown: graceful`, 30 s par phase) : la readiness passe à `REFUSING_TRAFFIC`, les requêtes en cours se terminent, puis les consommateurs AMQP s'arrêtent (`SmartLifecycle`, arrêtés en premier).
 
-## 9. Tests
+## 9. Observabilité (OpenTelemetry)
+
+Socle : `spring-boot-starter-opentelemetry` (Micrometer Tracing avec le bridge OTel, SDK OTel, export OTLP), sans agent Java. Les trois signaux partent en **OTLP/HTTP** vers `${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}` (`/v1/traces`, `/v1/metrics`, `/v1/logs`), avec les attributs de ressource `service.name` (= `spring.application.name`) et `deployment.environment.name` (`MEETSPACE_ENVIRONMENT`).
+
+| Signal | Source | Détail |
+|---|---|---|
+| Traces | Observations Spring (HTTP serveur, `RabbitTemplate`, listeners AMQP) + span `outbox relay <type>` | Propagation **W3C** (`traceparent`). Échantillonnage `MEETSPACE_TRACING_SAMPLING_PROBABILITY` (1.0 par défaut), qui suit la décision du parent |
+| Métriques | Micrometer → `micrometer-registry-otlp`, toutes les 30 s | `http.server.requests` avec histogramme (p95/p99 calculables), `spring.rabbit.*`, `meetspace.outbox.pending`, `meetspace.outbox.parked`, `meetspace.outbox.oldest.age` |
+| Logs | `logback-spring.xml` : console + `OpenTelemetryAppender` | La console affiche `[traceId-spanId]` ; l'appender (`opentelemetry-logback-appender-1.0`, version **alpha** figée sur le SDK géré par Boot) est installé par `OpenTelemetryAppenderInstaller` |
+
+**Bruit exclu** : les sondes `/actuator/**`, la chaîne Spring Security (`management.observations.enable.spring.security`) et les polls `@Scheduled` (`tasks.scheduled.execution`) ne produisent ni trace ni métrique d'observation. Sans cela, chaque sonde Kubernetes et chaque poll du relais (1 s) créeraient une trace.
+
+### Une trace à travers l'outbox
+
+L'outbox découple le commit de l'envoi : sans traitement, la trace de la requête s'arrêterait à l'insert, et le consumer démarrerait une trace orpheline.
+
+```
+POST /reservations (SERVER) ─┐ traceparent capturé dans outbox_events.trace_context (V9, JSON, nullable)
+                             └─ … relais, plus tard, autre thread …
+outbox relay reservation.created ── enfant du contexte stocké
+  └─ meetspace.events send (PRODUCER, RabbitTemplate observé) ── injecte traceparent dans l'en-tête AMQP
+       └─ room.reservation-events receive (CONSUMER, container observé) ── logs, inbox et commande sous le même traceId
+```
+
+- `TraceContextPropagation` (`Tracer` + `Propagator` de Micrometer, donc indépendant du fournisseur) capture le contexte courant et reprend une trace à partir d'un contexte stocké. Sans tracer (tests), il retombe sur des no-op.
+- Un événement écrit hors requête (job planifié) a un `trace_context` nul : le relais ouvre alors une nouvelle trace.
+- Le délai commit → envoi est visible dans Tempo, entre la fin du span HTTP et le début du span `outbox relay`.
+
+### Corrélation côté client
+
+- `TraceIdFilter` ajoute `X-Trace-Id` à chaque réponse.
+- Toute erreur Problem Details porte une propriété `traceId`, qu'elle vienne d'un module ou de la chaîne de sécurité (`401`, `403`). Le support retrouve la trace et les logs à partir d'une erreur.
+
+### Local : Grafana
+
+`docker compose up -d observability` lance `grafana/otel-lgtm` (Collector OTel, Tempo, Loki, Prometheus, Grafana) : Grafana sur `http://localhost:3000`, OTLP sur `4317` (gRPC) et `4318` (HTTP). En test, les trois exports sont désactivés ; `MonolithReservationE2ETest` active le tracing (`@AutoConfigureTracing`) avec un `InMemorySpanExporter`.
+
+**Données personnelles** : aucun attribut de span, baggage ou log exporté ne doit contenir de nom, d'email ou de token ; seuls des identifiants techniques (`reservationId`, `eventId`) y figurent.
+
+**Non retenu** : les spans JDBC (`datasource-micrometer`), jugés trop volumineux pour leur valeur à ce stade.
+
+## 10. Tests
 
 | Outil | Usage |
 |---|---|
