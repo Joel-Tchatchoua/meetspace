@@ -1,8 +1,8 @@
 package com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.controllers;
 
 import com.accenture.meetspace.bootstrap.application.query.QueryBus;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.GetReservationQuery;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ReservationView;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.get.GetReservationQuery;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.get.ReservationView;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;

@@ -1,4 +1,4 @@
-package com.accenture.meetspace.reservation.application.usecases.query.reservation;
+package com.accenture.meetspace.reservation.application.usecases.query.reservation.get;
 
 import com.accenture.meetspace.bootstrap.application.query.InvalidQueryException;
 import com.accenture.meetspace.bootstrap.application.query.Query;

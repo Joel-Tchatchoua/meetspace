@@ -4,7 +4,7 @@ import com.accenture.meetspace.bootstrap.application.query.PageResponse;
 import com.accenture.meetspace.bootstrap.application.query.Pagination;
 import com.accenture.meetspace.bootstrap.infrastructure.web.pagination.PaginationParameters;
 import com.accenture.meetspace.bootstrap.infrastructure.web.security.AuthenticatedUser;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ReservationSummary;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.ReservationSummary;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

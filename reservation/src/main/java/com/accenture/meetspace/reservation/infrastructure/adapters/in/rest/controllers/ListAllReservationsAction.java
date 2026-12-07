@@ -3,9 +3,9 @@ package com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.cont
 import com.accenture.meetspace.bootstrap.application.query.PageResponse;
 import com.accenture.meetspace.bootstrap.application.query.Pagination;
 import com.accenture.meetspace.bootstrap.application.query.QueryBus;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ListAllReservationsQuery;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.Period;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ReservationSummary;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.all.ListAllReservationsQuery;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.Period;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.ReservationSummary;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.api.ListAllReservationsApi;
 import org.springframework.http.ResponseEntity;

@@ -1,7 +1,7 @@
 package com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.api;
 
 import com.accenture.meetspace.bootstrap.infrastructure.web.security.AuthenticatedUser;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ReservationView;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.get.ReservationView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

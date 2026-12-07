@@ -14,10 +14,10 @@ import com.accenture.meetspace.reservation.application.usecases.command.complete
 import com.accenture.meetspace.reservation.application.usecases.command.release.ReleaseNoShowCommand;
 import com.accenture.meetspace.reservation.application.usecases.command.release.ReleaseNoShowCommandHandler;
 import com.accenture.meetspace.reservation.application.usecases.command.release.ReleaseNoShowResponse;
-import com.accenture.meetspace.reservation.application.usecases.query.candidates.FindCompletionCandidatesQuery;
-import com.accenture.meetspace.reservation.application.usecases.query.candidates.FindCompletionCandidatesQueryHandler;
-import com.accenture.meetspace.reservation.application.usecases.query.candidates.FindNoShowCandidatesQuery;
-import com.accenture.meetspace.reservation.application.usecases.query.candidates.FindNoShowCandidatesQueryHandler;
+import com.accenture.meetspace.reservation.application.usecases.query.candidates.completion.FindCompletionCandidatesQuery;
+import com.accenture.meetspace.reservation.application.usecases.query.candidates.completion.FindCompletionCandidatesQueryHandler;
+import com.accenture.meetspace.reservation.application.usecases.query.candidates.noshow.FindNoShowCandidatesQuery;
+import com.accenture.meetspace.reservation.application.usecases.query.candidates.noshow.FindNoShowCandidatesQueryHandler;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import com.accenture.meetspace.reservation.domain.events.ReservationCompleted;
 import com.accenture.meetspace.reservation.domain.events.ReservationReleased;

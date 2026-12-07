@@ -1,8 +1,9 @@
-package com.accenture.meetspace.reservation.application.usecases.query.reservation;
+package com.accenture.meetspace.reservation.application.usecases.query.reservation.invitations;
 
 import com.accenture.meetspace.bootstrap.application.query.PageResponse;
 import com.accenture.meetspace.bootstrap.application.query.QueryHandler;
 import com.accenture.meetspace.reservation.application.port.out.user.UserDirectory;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.ReservationRows;
 import com.accenture.meetspace.reservation.domain.enums.AttendeeResponse;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;

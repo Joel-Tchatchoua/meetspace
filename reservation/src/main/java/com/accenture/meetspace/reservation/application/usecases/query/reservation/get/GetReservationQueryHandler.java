@@ -1,7 +1,8 @@
-package com.accenture.meetspace.reservation.application.usecases.query.reservation;
+package com.accenture.meetspace.reservation.application.usecases.query.reservation.get;
 
 import com.accenture.meetspace.bootstrap.application.query.QueryHandler;
 import com.accenture.meetspace.reservation.application.port.out.user.UserDirectory;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.ReservationRows;
 import com.accenture.meetspace.reservation.domain.enums.AttendeeResponse;
 import com.accenture.meetspace.reservation.domain.exceptions.ReservationNotFoundException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -61,7 +62,14 @@ public class GetReservationQueryHandler implements QueryHandler<GetReservationQu
                 .map(attendance -> new AttendeeView(attendance.userId(), usernames.get(attendance.userId()),
                         attendance.response()))
                 .toList();
-        return row.view(attendeeViews, usernames);
+        return new ReservationView(row.id(), row.status(), row.title(), row.description(), row.room(), row.site(),
+                row.localized(row.start()), row.localized(row.end()),
+                ReservationRows.participant(row.organizerId(), usernames), attendeeViews, row.externalGuests(),
+                row.attendeeCount(),
+                row.cancelledBy() == null ? null
+                        : new ReservationView.CancellationView(row.cancelledBy(), row.cancellationReason()),
+                row.checkedInBy() == null ? null
+                        : new ReservationView.CheckInView(row.checkedInBy(), row.checkedInAt()));
     }
 
     private record Attendance(UUID userId, AttendeeResponse response) {

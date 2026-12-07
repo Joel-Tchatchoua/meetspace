@@ -1,4 +1,4 @@
-package com.accenture.meetspace.reservation.application.usecases.query.candidates;
+package com.accenture.meetspace.reservation.application.usecases.query.candidates.completion;
 
 import com.accenture.meetspace.bootstrap.application.query.QueryHandler;
 import com.accenture.meetspace.reservation.application.port.out.repository.ReservationRepository;

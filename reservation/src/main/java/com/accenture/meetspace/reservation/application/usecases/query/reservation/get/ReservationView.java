@@ -1,5 +1,9 @@
-package com.accenture.meetspace.reservation.application.usecases.query.reservation;
+package com.accenture.meetspace.reservation.application.usecases.query.reservation.get;
 
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.BookedRoomView;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.BookedSiteView;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.LocalizedInstant;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.shared.ParticipantView;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 
 import java.time.Instant;

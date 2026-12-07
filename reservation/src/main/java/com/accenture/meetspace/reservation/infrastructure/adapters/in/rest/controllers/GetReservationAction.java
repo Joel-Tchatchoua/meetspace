@@ -1,6 +1,6 @@
 package com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.controllers;
 
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ReservationView;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.get.ReservationView;
 import com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.api.GetReservationApi;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

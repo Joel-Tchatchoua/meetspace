@@ -1,7 +1,7 @@
 package com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.controllers;
 
 import com.accenture.meetspace.bootstrap.application.command.CommandBus;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ReservationView;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.get.ReservationView;
 import com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.api.RescheduleReservationApi;
 import com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.requests.RescheduleReservationRequest;
 import org.springframework.http.ResponseEntity;

@@ -1,4 +1,4 @@
-package com.accenture.meetspace.reservation.application.usecases.query.reservation;
+package com.accenture.meetspace.reservation.application.usecases.query.reservation.shared;
 
 import com.accenture.meetspace.bootstrap.application.query.PageResponse;
 import com.accenture.meetspace.bootstrap.application.query.PaginatedQuery;
@@ -24,16 +24,16 @@ import java.util.UUID;
 
 import static java.util.stream.Collectors.toSet;
 
-final class ReservationRows {
+public final class ReservationRows {
 
-    static final Map<String, String> SORTABLE_COLUMNS = Map.of(
+    public static final Map<String, String> SORTABLE_COLUMNS = Map.of(
             "start", "r.start_at",
             "title", "r.title",
             "status", "r.status");
 
-    static final SortOrder DEFAULT_SORT = new SortOrder("start", true);
+    public static final SortOrder DEFAULT_SORT = new SortOrder("start", true);
 
-    static final String COLUMNS = """
+    public static final String COLUMNS = """
             select r.id, r.status, r.title, r.description, r.organizer_id,
                    r.room_id, r.booked_room_code, r.booked_room_name,
                    r.site_id, r.booked_site_name, r.booked_site_time_zone,
@@ -45,11 +45,11 @@ final class ReservationRows {
                    r.cancelled_by, r.cancellation_reason, r.checked_in_by, r.checked_in_at
             """;
 
-    static final String FROM = """
+    public static final String FROM = """
               from reservations r
             """;
 
-    static final String NOT_DELETED = """
+    public static final String NOT_DELETED = """
              where r.deleted_at is null
             """;
 
@@ -59,12 +59,12 @@ final class ReservationRows {
     private ReservationRows() {
     }
 
-    record Row(UUID id, ReservationStatus status, String title, String description, UUID organizerId,
+    public record Row(UUID id, ReservationStatus status, String title, String description, UUID organizerId,
                BookedRoomView room, BookedSiteView site, Instant start, Instant end, int externalGuests,
                int inviteeCount, UUID cancelledBy, String cancellationReason, UUID checkedInBy,
                Instant checkedInAt) {
 
-        static Row from(ResultSet row) throws SQLException {
+        public static Row from(ResultSet row) throws SQLException {
             return new Row(
                     uuid(row, "id"),
                     ReservationStatus.valueOf(row.getString("status")),
@@ -85,33 +85,25 @@ final class ReservationRows {
                     instant(row, "checked_in_at"));
         }
 
-        ReservationSummary summary(Map<UUID, String> usernames) {
+        public ReservationSummary summary(Map<UUID, String> usernames) {
             return new ReservationSummary(id, status, title, room, site, localized(start), localized(end),
                     participant(organizerId, usernames), attendeeCount());
         }
 
-        ReservationView view(List<AttendeeView> attendees, Map<UUID, String> usernames) {
-            return new ReservationView(id, status, title, description, room, site, localized(start),
-                    localized(end), participant(organizerId, usernames), attendees, externalGuests,
-                    attendeeCount(),
-                    cancelledBy == null ? null : new ReservationView.CancellationView(cancelledBy, cancellationReason),
-                    checkedInBy == null ? null : new ReservationView.CheckInView(checkedInBy, checkedInAt));
-        }
-
-        private int attendeeCount() {
+        public int attendeeCount() {
             return ORGANIZER + inviteeCount + externalGuests;
         }
 
-        private LocalizedInstant localized(Instant instant) {
+        public LocalizedInstant localized(Instant instant) {
             return LocalizedInstant.of(instant, ZoneId.of(site.timeZone()));
         }
     }
 
-    static ParticipantView participant(UUID userId, Map<UUID, String> usernames) {
+    public static ParticipantView participant(UUID userId, Map<UUID, String> usernames) {
         return new ParticipantView(userId, usernames.get(userId));
     }
 
-    static void filter(StringBuilder where, MapSqlParameterSource parameters, Set<ReservationStatus> statuses,
+    public static void filter(StringBuilder where, MapSqlParameterSource parameters, Set<ReservationStatus> statuses,
                        Period period) {
         if (!statuses.isEmpty()) {
             where.append("   and r.status in (:statuses)\n");
@@ -127,7 +119,7 @@ final class ReservationRows {
         }
     }
 
-    static <T> PageResponse<T> page(NamedParameterJdbcTemplate jdbc, PaginatedQuery<?> query, String columns,
+    public static <T> PageResponse<T> page(NamedParameterJdbcTemplate jdbc, PaginatedQuery<?> query, String columns,
                                     String where, MapSqlParameterSource parameters, RowMapper<T> mapper) {
         var pagination = query.pagination();
         var total = jdbc.queryForObject("select count(*)" + where, parameters, Long.class);
@@ -138,16 +130,16 @@ final class ReservationRows {
         return PageResponse.of(content, pagination, total == null ? 0 : total);
     }
 
-    static List<ReservationSummary> summaries(UserDirectory userDirectory, List<Row> rows) {
+    public static List<ReservationSummary> summaries(UserDirectory userDirectory, List<Row> rows) {
         var usernames = usernamesOf(userDirectory, rows.stream().map(Row::organizerId).collect(toSet()));
         return rows.stream().map(row -> row.summary(usernames)).toList();
     }
 
-    static Map<UUID, String> usernamesOf(UserDirectory userDirectory, Set<UUID> userIds) {
+    public static Map<UUID, String> usernamesOf(UserDirectory userDirectory, Set<UUID> userIds) {
         return userIds.isEmpty() ? Map.of() : userDirectory.usernamesOf(userIds);
     }
 
-    static LocalDateTime utc(Instant instant) {
+    public static LocalDateTime utc(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 

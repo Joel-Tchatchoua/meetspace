@@ -2,7 +2,7 @@ package com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.cont
 
 import com.accenture.meetspace.bootstrap.application.command.CommandBus;
 import com.accenture.meetspace.reservation.application.usecases.command.checkin.CheckInCommand;
-import com.accenture.meetspace.reservation.application.usecases.query.reservation.ReservationView;
+import com.accenture.meetspace.reservation.application.usecases.query.reservation.get.ReservationView;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.infrastructure.adapters.in.rest.api.CheckInApi;
 import org.springframework.http.ResponseEntity;
