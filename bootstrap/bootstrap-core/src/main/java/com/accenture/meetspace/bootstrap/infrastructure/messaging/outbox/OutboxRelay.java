@@ -1,5 +1,6 @@
 package com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox;
 
+import com.accenture.meetspace.bootstrap.infrastructure.observability.TraceContextPropagation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -22,15 +23,18 @@ public class OutboxRelay {
     private final TransactionTemplate transactionTemplate;
     private final OutboxProperties.Relay settings;
     private final Clock clock;
+    private final TraceContextPropagation propagation;
 
     public OutboxRelay(JpaOutboxEventStore store, OutboxMessageSender sender,
-                       PlatformTransactionManager transactionManager, OutboxProperties properties, Clock clock) {
+                       PlatformTransactionManager transactionManager, OutboxProperties properties, Clock clock,
+                       TraceContextPropagation propagation) {
         this.store = store;
         this.sender = sender;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.settings = properties.relay();
         this.clock = clock;
+        this.propagation = propagation;
     }
 
     @Scheduled(fixedDelayString = "${meetspace.outbox.relay.poll-interval:1s}")
@@ -43,7 +47,7 @@ public class OutboxRelay {
             var published = 0;
             for (var event : store.lockPendingHeads(settings.maxAttempts(), settings.batchSize())) {
                 try {
-                    sender.send(event.toMessage());
+                    send(event.toMessage());
                     event.markPublished(clock.instant());
                     published++;
                 } catch (BrokerUnavailableException unavailable) {
@@ -56,6 +60,13 @@ public class OutboxRelay {
             return published;
         });
         return relayed == null ? 0 : relayed;
+    }
+
+    private void send(OutboxMessage message) {
+        propagation.continueTrace(message.traceContext(), "outbox relay " + message.eventType(), () -> {
+            sender.send(message);
+            return message.eventId();
+        });
     }
 
     private void recordRefusal(OutboxEventModel event, RuntimeException refusal) {

@@ -4,6 +4,7 @@ import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxP
 import org.springframework.amqp.core.ExchangeBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,7 +18,8 @@ public class RabbitOutboxConfiguration {
 
     @Bean
     RabbitOutboxMessageSender rabbitOutboxMessageSender(ConnectionFactory connectionFactory,
-                                                        OutboxProperties properties) {
-        return new RabbitOutboxMessageSender(connectionFactory, properties);
+                                                        OutboxProperties properties,
+                                                        ApplicationContext applicationContext) {
+        return new RabbitOutboxMessageSender(connectionFactory, properties, applicationContext);
     }
 }

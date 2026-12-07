@@ -14,6 +14,7 @@ import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.json.JsonMapper;
@@ -56,17 +57,22 @@ public class EventConsumersConfiguration {
 
     @Bean
     EventConsumers eventConsumers(ObjectProvider<EventSubscription> subscriptions, ConnectionFactory connectionFactory,
-                                  Inbox inbox, JsonMapper jsonMapper, EventConsumerProperties properties) {
+                                  Inbox inbox, JsonMapper jsonMapper, EventConsumerProperties properties,
+                                  ApplicationContext applicationContext) {
         return new EventConsumers(distinct(subscriptions).stream()
-                .map(subscription -> container(subscription, connectionFactory, inbox, jsonMapper, properties))
+                .map(subscription -> container(subscription, connectionFactory, inbox, jsonMapper, properties,
+                        applicationContext))
                 .toList());
     }
 
     private static SimpleMessageListenerContainer container(EventSubscription subscription,
                                                             ConnectionFactory connectionFactory, Inbox inbox,
                                                             JsonMapper jsonMapper,
-                                                            EventConsumerProperties properties) {
+                                                            EventConsumerProperties properties,
+                                                            ApplicationContext applicationContext) {
         var container = new SimpleMessageListenerContainer(connectionFactory);
+        container.setApplicationContext(applicationContext);
+        container.setObservationEnabled(true);
         container.setQueueNames(subscription.queue());
         container.setMessageListener(new InboundEventListener(subscription, inbox, jsonMapper));
         container.setPrefetchCount(1);

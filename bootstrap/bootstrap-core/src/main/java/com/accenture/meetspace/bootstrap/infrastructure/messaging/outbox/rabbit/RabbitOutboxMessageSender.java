@@ -6,8 +6,8 @@ import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxM
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.AmqpConnectException;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
@@ -15,6 +15,7 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.context.ApplicationContext;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -37,12 +38,21 @@ public class RabbitOutboxMessageSender implements OutboxMessageSender {
     private final Duration confirmTimeout;
 
     public RabbitOutboxMessageSender(ConnectionFactory connectionFactory, OutboxProperties properties) {
+        this(connectionFactory, properties, null);
+    }
+
+    public RabbitOutboxMessageSender(ConnectionFactory connectionFactory, OutboxProperties properties,
+                                     ApplicationContext observedBy) {
         if (!connectionFactory.isPublisherConfirms() || !connectionFactory.isPublisherReturns()) {
             throw new IllegalStateException("The outbox needs spring.rabbitmq.publisher-confirm-type=correlated "
                     + "and spring.rabbitmq.publisher-returns=true to know what the broker did with each event");
         }
         this.rabbitTemplate = new RabbitTemplate(connectionFactory);
         this.rabbitTemplate.setMandatory(true);
+        if (observedBy != null) {
+            this.rabbitTemplate.setApplicationContext(observedBy);
+            this.rabbitTemplate.setObservationEnabled(true);
+        }
         this.exchange = properties.exchange();
         this.confirmTimeout = properties.confirmTimeout();
     }

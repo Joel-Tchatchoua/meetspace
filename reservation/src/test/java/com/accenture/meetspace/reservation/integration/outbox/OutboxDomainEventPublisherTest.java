@@ -4,6 +4,7 @@ import com.accenture.meetspace.bootstrap.domain.DomainEvent;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.JpaOutboxEventStore;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxConfiguration;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxDomainEventPublisher;
+import com.accenture.meetspace.bootstrap.infrastructure.observability.TraceContextPropagation;
 import com.accenture.meetspace.bootstrap.test.integration.JpaIntegrationTest;
 import com.accenture.meetspace.reservation.domain.entities.Reservation;
 import com.accenture.meetspace.reservation.domain.events.ReservationCancelled;
@@ -56,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @JpaIntegrationTest
 @ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Import({OutboxConfiguration.class, JpaOutboxEventStore.class, OutboxDomainEventPublisher.class,
+        TraceContextPropagation.class,
         ReservationCreatedTranslator.class, ReservationRescheduledTranslator.class,
         ReservationCancelledTranslator.class, ReservationTransferredTranslator.class, JpaReservationRepository.class,
         ReservationModelMapper.class})
@@ -118,6 +120,7 @@ class OutboxDomainEventPublisherTest {
         assertThat(row.get("event_type")).isEqualTo("reservation.created");
         assertThat(row.get("schema_version")).isEqualTo(1);
         assertThat(row.get("entity_type")).isEqualTo("reservation");
+        assertThat(row.get("trace_context")).as("no trace is active outside a request").isNull();
         assertThat(row.get("entity_id")).isEqualTo(event.reservationId().toString());
         assertThat(jdbc.queryForObject("select occurred_on from outbox_events", Timestamp.class).toInstant())
                 .isEqualTo(MONDAY_10_AM);

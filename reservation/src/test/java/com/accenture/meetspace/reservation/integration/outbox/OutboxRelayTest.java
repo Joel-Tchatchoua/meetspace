@@ -7,6 +7,7 @@ import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxM
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxProperties;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxPurger;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxRelay;
+import com.accenture.meetspace.bootstrap.infrastructure.observability.TraceContextPropagation;
 import com.accenture.meetspace.bootstrap.test.integration.JpaIntegrationTest;
 import com.accenture.meetspace.reservation.domain.events.ReservationCreated;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationCreatedTranslator;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @JpaIntegrationTest
 @ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Import({OutboxConfiguration.class, JpaOutboxEventStore.class, OutboxDomainEventPublisher.class,
-        ReservationCreatedTranslator.class})
+        ReservationCreatedTranslator.class, TraceContextPropagation.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("OutboxRelay")
 class OutboxRelayTest {
@@ -71,7 +72,8 @@ class OutboxRelayTest {
     }
 
     private OutboxRelay relay(RecordingSender sender) {
-        return new OutboxRelay(store, sender, transactionManager, properties(1000), CLOCK);
+        return new OutboxRelay(store, sender, transactionManager, properties(1000), CLOCK,
+                TraceContextPropagation.disabled());
     }
 
     private UUID append(UUID reservationId, Instant occurredOn) {

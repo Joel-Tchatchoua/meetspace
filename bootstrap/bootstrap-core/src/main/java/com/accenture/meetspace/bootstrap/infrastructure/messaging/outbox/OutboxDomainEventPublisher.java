@@ -4,6 +4,7 @@ import com.accenture.meetspace.bootstrap.domain.DomainEvent;
 import com.accenture.meetspace.bootstrap.domain.DomainEventPublisher;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.IntegrationEvent;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.IntegrationEventTranslator;
+import com.accenture.meetspace.bootstrap.infrastructure.observability.TraceContextPropagation;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +21,10 @@ public class OutboxDomainEventPublisher implements DomainEventPublisher {
     private final Map<Class<?>, IntegrationEventTranslator<?>> translators;
     private final JpaOutboxEventStore store;
     private final JsonMapper jsonMapper;
+    private final TraceContextPropagation propagation;
 
     public OutboxDomainEventPublisher(List<IntegrationEventTranslator<?>> translators, JpaOutboxEventStore store,
-                                      JsonMapper jsonMapper) {
+                                      JsonMapper jsonMapper, TraceContextPropagation propagation) {
         this.translators = translators.stream()
                 .collect(Collectors.toUnmodifiableMap(IntegrationEventTranslator::translates, Function.identity(),
                         (first, second) -> {
@@ -31,6 +33,7 @@ public class OutboxDomainEventPublisher implements DomainEventPublisher {
                         }));
         this.store = store;
         this.jsonMapper = jsonMapper;
+        this.propagation = propagation;
     }
 
     @Override
@@ -53,6 +56,7 @@ public class OutboxDomainEventPublisher implements DomainEventPublisher {
 
     private OutboxEventModel toOutboxEvent(IntegrationEvent event) {
         return new OutboxEventModel(event.eventId(), event.entityType(), event.entityId(), event.eventType(),
-                event.schemaVersion(), jsonMapper.writeValueAsString(event.payload()), event.occurredOn());
+                event.schemaVersion(), jsonMapper.writeValueAsString(event.payload()), propagation.current(),
+                event.occurredOn());
     }
 }
