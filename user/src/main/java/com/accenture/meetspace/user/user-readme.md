@@ -112,6 +112,11 @@ Toutes les erreurs sont au format Problem Details, avec un titre clair, le nom d
 | Autre service indisponible (`SERVICE_UNAVAILABLE`, `IDENTITY_PROVIDER_UNAVAILABLE` pour Keycloak) | 503 |
 | Erreur inattendue, sans détail interne | 500 |
 
+Le champ `service` dépend de **qui** produit l'erreur :
+
+- les erreurs levées dans le module (règle métier, validation, `401 INVALID_CREDENTIALS` du login…) passent par `UserExceptionHandler` et portent `user` ;
+- les erreurs levées **avant** le module, par la chaîne de sécurité partagée (`401 UNAUTHENTICATED` sans token ou avec un token invalide, `403` de `AuthenticatedUserFilter`), sont écrites par `ProblemDetailsWriter` de `bootstrap-core` et portent `spring.application.name`, soit `meetspace` dans le monolithe. Après un découpage en microservices, ce nom devient celui du service, sans changement de code.
+
 ## 7. Relations avec les autres modules
 
 Le module n'appelle directement que `bootstrap`. Les échanges avec les autres modules passent par des ports, des queries internes ou des événements, jamais par une classe d'un autre module :

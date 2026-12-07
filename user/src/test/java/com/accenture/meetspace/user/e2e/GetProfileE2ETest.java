@@ -61,7 +61,7 @@ class GetProfileE2ETest {
                     .expectStatus().isUnauthorized()
                     .expectBody()
                     .jsonPath("$.code").isEqualTo("UNAUTHENTICATED")
-                    .jsonPath("$.service").isEqualTo("user");
+                    .jsonPath("$.service").isEqualTo("meetspace");
         }
 
         @Test
