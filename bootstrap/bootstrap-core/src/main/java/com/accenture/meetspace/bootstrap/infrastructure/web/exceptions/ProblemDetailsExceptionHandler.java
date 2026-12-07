@@ -19,6 +19,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
@@ -123,6 +124,15 @@ public abstract class ProblemDetailsExceptionHandler extends ResponseEntityExcep
         var problem = invalidRequest(path(request));
         problem.setProperty("errors", List.of(new InvalidField(exception.getPropertyName(),
                 "has an invalid format: " + exception.getValue())));
+        return handleExceptionInternal(exception, problem, headers, status, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestParameter(
+            MissingServletRequestParameterException exception, HttpHeaders headers, HttpStatusCode status,
+            WebRequest request) {
+        var problem = invalidRequest(path(request));
+        problem.setProperty("errors", List.of(new InvalidField(exception.getParameterName(), "is required")));
         return handleExceptionInternal(exception, problem, headers, status, request);
     }
 
