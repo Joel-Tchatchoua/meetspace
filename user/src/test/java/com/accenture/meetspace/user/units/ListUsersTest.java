@@ -13,8 +13,8 @@ import com.accenture.meetspace.user.profile.application.usecases.query.user.List
 import com.accenture.meetspace.user.profile.application.usecases.query.user.ListUsersQueryHandler;
 import com.accenture.meetspace.user.profile.application.usecases.query.user.UserView;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
-import com.accenture.meetspace.user.units.stubs.InMemoryReservationCanceller;
 import com.accenture.meetspace.user.units.stubs.InMemorySiteCatalog;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
@@ -66,7 +67,7 @@ class ListUsersTest {
                     .handle(new ChangeUserRoleCommand(jsmith, RoleEnum.ADMIN));
             new UpdateProfileCommandHandler(users, new InMemorySiteCatalog())
                     .handle(new UpdateProfileCommand(jsmith, null, null, "Engineering", null, null));
-            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryReservationCanceller())
+            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryDomainEventPublisher(), Clock.systemUTC())
                     .handle(new ChangeUserStatusCommand(jsmith, akumar, false));
         }
 

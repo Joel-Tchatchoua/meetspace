@@ -1,26 +1,30 @@
 package com.accenture.meetspace.user.profile.application.usecases.command.changestatus;
 
 import com.accenture.meetspace.bootstrap.application.command.CommandHandler;
+import com.accenture.meetspace.bootstrap.domain.DomainEventPublisher;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProvider;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.port.out.repository.UserRepository;
-import com.accenture.meetspace.user.profile.application.port.out.reservation.ReservationCanceller;
 import com.accenture.meetspace.user.profile.domain.entities.User;
 import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
+
+import java.time.Clock;
 
 public class ChangeUserStatusCommandHandler
         implements CommandHandler<ChangeUserStatusCommand, ChangeUserStatusResponse> {
 
     private final UserRepository userRepository;
     private final IdentityProvider identityProvider;
-    private final ReservationCanceller reservationCanceller;
+    private final DomainEventPublisher eventPublisher;
+    private final Clock clock;
 
     public ChangeUserStatusCommandHandler(UserRepository userRepository, IdentityProvider identityProvider,
-                                          ReservationCanceller reservationCanceller) {
+                                          DomainEventPublisher eventPublisher, Clock clock) {
         this.userRepository = userRepository;
         this.identityProvider = identityProvider;
-        this.reservationCanceller = reservationCanceller;
+        this.eventPublisher = eventPublisher;
+        this.clock = clock;
     }
 
     @Override
@@ -47,9 +51,9 @@ public class ChangeUserStatusCommandHandler
     }
 
     private void deactivate(User user, ChangeUserStatusCommand command) {
-        if (user.deactivate(command.actorId())) {
+        if (user.deactivate(command.actorId(), clock.instant())) {
             userRepository.save(user);
-            reservationCanceller.cancelUpcomingReservations(command.userId());
+            eventPublisher.publish(user.pullDomainEvents());
             try {
                 identityProvider.disableUser(user.snapshot().keycloakUserId());
             } catch (IdentityProviderException e) {

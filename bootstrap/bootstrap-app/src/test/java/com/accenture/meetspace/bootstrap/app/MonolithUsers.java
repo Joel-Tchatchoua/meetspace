@@ -6,6 +6,7 @@ import com.accenture.meetspace.user.profile.domain.entities.Employee;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.util.UUID;
 
 class MonolithUsers {
@@ -33,7 +34,7 @@ class MonolithUsers {
     void deactivate(UUID userId) {
         transaction.executeWithoutResult(status -> {
             var user = userRepository.findUser(userId).orElseThrow();
-            user.deactivate(UUID.randomUUID());
+            user.deactivate(UUID.randomUUID(), Instant.now());
             userRepository.save(user);
         });
     }

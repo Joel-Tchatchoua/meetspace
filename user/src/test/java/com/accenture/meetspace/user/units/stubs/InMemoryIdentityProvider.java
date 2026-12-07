@@ -41,6 +41,10 @@ public final class InMemoryIdentityProvider implements IdentityProvider {
         failingOperations.add(operation);
     }
 
+    public void recover() {
+        failingOperations.clear();
+    }
+
     private void failIfRequested(IdentityOperation operation, String subject) throws IdentityProviderException {
         if (failingOperations.contains(operation)) {
             throw new IdentityProviderException(operation, subject, new IllegalStateException("Keycloak is down"));

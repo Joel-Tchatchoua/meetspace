@@ -8,8 +8,8 @@ import com.accenture.meetspace.user.profile.application.usecases.command.changes
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.DirectoryEntry;
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.directory.SearchDirectoryQueryHandler;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
-import com.accenture.meetspace.user.units.stubs.InMemoryReservationCanceller;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -78,7 +79,7 @@ class SearchDirectoryTest {
         @DisplayName("leaves deactivated users out")
         void leavesDeactivatedUsersOut() {
             var userId = registered("jsmith", "John", "Smith");
-            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryReservationCanceller())
+            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryDomainEventPublisher(), Clock.systemUTC())
                     .handle(new ChangeUserStatusCommand(UUID.randomUUID(), userId, false));
 
             assertThat(usernames("John")).isEmpty();

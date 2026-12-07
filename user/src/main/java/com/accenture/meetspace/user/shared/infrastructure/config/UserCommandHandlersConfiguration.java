@@ -1,6 +1,7 @@
 package com.accenture.meetspace.user.shared.infrastructure.config;
 
 import com.accenture.meetspace.bootstrap.application.command.CommandHandlerRegistration;
+import com.accenture.meetspace.bootstrap.domain.DomainEventPublisher;
 import com.accenture.meetspace.user.auth.application.usecases.command.login.LoginCommand;
 import com.accenture.meetspace.user.auth.application.usecases.command.login.LoginCommandHandler;
 import com.accenture.meetspace.user.auth.application.usecases.command.login.LoginResponse;
@@ -12,7 +13,6 @@ import com.accenture.meetspace.user.auth.application.usecases.command.register.R
 import com.accenture.meetspace.user.auth.application.usecases.command.register.RegisterEmployeeResponse;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProvider;
 import com.accenture.meetspace.user.profile.application.port.out.repository.UserRepository;
-import com.accenture.meetspace.user.profile.application.port.out.reservation.ReservationCanceller;
 import com.accenture.meetspace.user.profile.application.port.out.site.SiteCatalog;
 import com.accenture.meetspace.user.profile.application.usecases.command.changerole.ChangeUserRoleCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.changerole.ChangeUserRoleCommandHandler;
@@ -28,6 +28,8 @@ import com.accenture.meetspace.user.profile.application.usecases.command.updatep
 import com.accenture.meetspace.user.profile.application.usecases.command.updateprofile.UpdateProfileResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
 
 @Configuration(proxyBeanMethods = false)
 public class UserCommandHandlersConfiguration {
@@ -50,7 +52,6 @@ public class UserCommandHandlersConfiguration {
     CommandHandlerRegistration<LogoutCommand, LogoutResponse> logout(IdentityProvider identityProvider) {
         return new CommandHandlerRegistration<>(LogoutCommand.class, new LogoutCommandHandler(identityProvider));
     }
-
 
     @Bean
     CommandHandlerRegistration<CreateInitialAdminCommand, CreateInitialAdminResponse> createInitialAdmin(
@@ -75,9 +76,9 @@ public class UserCommandHandlersConfiguration {
 
     @Bean
     CommandHandlerRegistration<ChangeUserStatusCommand, ChangeUserStatusResponse> changeUserStatus(
-            UserRepository userRepository, IdentityProvider identityProvider,
-            ReservationCanceller reservationCanceller) {
+            UserRepository userRepository, IdentityProvider identityProvider, DomainEventPublisher eventPublisher,
+            Clock clock) {
         return new CommandHandlerRegistration<>(ChangeUserStatusCommand.class,
-                new ChangeUserStatusCommandHandler(userRepository, identityProvider, reservationCanceller));
+                new ChangeUserStatusCommandHandler(userRepository, identityProvider, eventPublisher, clock));
     }
 }

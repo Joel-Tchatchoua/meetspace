@@ -1,10 +1,13 @@
 package com.accenture.meetspace.user.profile.domain.entities;
 
+import com.accenture.meetspace.bootstrap.domain.AggregateRoot;
+import com.accenture.meetspace.user.profile.domain.events.UserDeactivated;
 import com.accenture.meetspace.user.profile.domain.exceptions.CannotDeactivateOwnAccountException;
 
+import java.time.Instant;
 import java.util.UUID;
 
-public final class User {
+public final class User extends AggregateRoot {
 
     public record Snapshot(UUID id, UUID keycloakUserId, String username, String email, String firstName,
                            String lastName, String department, String phone, UUID defaultSiteId, boolean active) {
@@ -63,7 +66,7 @@ public final class User {
         return true;
     }
 
-    public boolean deactivate(UUID actorId) {
+    public boolean deactivate(UUID actorId, Instant now) {
         if (id.equals(actorId)) {
             throw new CannotDeactivateOwnAccountException();
         }
@@ -71,6 +74,7 @@ public final class User {
             return false;
         }
         active = false;
+        record(new UserDeactivated(UUID.randomUUID(), now, id, actorId));
         return true;
     }
 

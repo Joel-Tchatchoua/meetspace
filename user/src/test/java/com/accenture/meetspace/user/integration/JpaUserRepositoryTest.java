@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -173,7 +174,7 @@ class JpaUserRepositoryTest {
             var inactive = admin("former");
             repository.save(inactive);
             var user = repository.findUser(inactive.snapshot().user().id()).orElseThrow();
-            user.deactivate(UUID.randomUUID());
+            user.deactivate(UUID.randomUUID(), Instant.now());
             repository.save(user);
 
             assertThat(repository.countActiveAdmins()).isEqualTo(1);

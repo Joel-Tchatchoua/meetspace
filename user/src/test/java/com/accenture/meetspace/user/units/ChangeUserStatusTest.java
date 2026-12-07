@@ -7,17 +7,20 @@ import com.accenture.meetspace.user.profile.application.port.out.identity.Identi
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommandHandler;
+import com.accenture.meetspace.user.profile.domain.events.UserDeactivated;
 import com.accenture.meetspace.user.profile.domain.exceptions.CannotDeactivateOwnAccountException;
 import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
-import com.accenture.meetspace.user.units.stubs.InMemoryReservationCanceller;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
+import com.accenture.meetspace.user.units.stubs.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ChangeUserStatusTest {
 
     private static final UUID ADMIN_ID = UUID.randomUUID();
+    private static final Instant NOW = Instant.parse("2026-11-02T06:00:00Z");
 
     @Nested
     @DisplayName("command")
@@ -55,9 +59,10 @@ class ChangeUserStatusTest {
 
         private final InMemoryUserRepository users = new InMemoryUserRepository();
         private final InMemoryIdentityProvider identityProvider = new InMemoryIdentityProvider();
-        private final InMemoryReservationCanceller reservations = new InMemoryReservationCanceller();
+        private final InMemoryDomainEventPublisher events = new InMemoryDomainEventPublisher();
+        private final MutableClock clock = new MutableClock(NOW);
         private final ChangeUserStatusCommandHandler handler =
-                new ChangeUserStatusCommandHandler(users, identityProvider, reservations);
+                new ChangeUserStatusCommandHandler(users, identityProvider, events, clock);
 
         private UUID userId;
         private UUID keycloakUserId;
@@ -92,11 +97,17 @@ class ChangeUserStatusTest {
             }
 
             @Test
-            @DisplayName("cancelling all their upcoming reservations")
-            void cancellingAllTheirUpcomingReservations() {
+            @DisplayName("announcing it, so that other modules can react")
+            void announcingIt() {
                 handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, false));
 
-                assertThat(reservations.cancelledFor()).containsExactly(userId);
+                assertThat(events.published()).singleElement()
+                        .isInstanceOfSatisfying(UserDeactivated.class, event -> {
+                            assertThat(event.userId()).isEqualTo(userId);
+                            assertThat(event.deactivatedBy()).isEqualTo(ADMIN_ID);
+                            assertThat(event.occurredOn()).isEqualTo(NOW);
+                            assertThat(event.eventId()).isNotNull();
+                        });
             }
 
             @Test
@@ -107,7 +118,7 @@ class ChangeUserStatusTest {
                 handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, false));
 
                 assertThat(identityProvider.disabledUsers()).hasSize(1);
-                assertThat(reservations.cancelledFor()).hasSize(1);
+                assertThat(events.published()).hasSize(1);
             }
         }
 
@@ -153,7 +164,7 @@ class ChangeUserStatusTest {
                         .hasFieldOrPropertyWithValue("code", "CANNOT_DEACTIVATE_OWN_ACCOUNT");
                 assertThat(users.findUser(userId).orElseThrow().snapshot().active()).isTrue();
                 assertThat(identityProvider.disabledUsers()).isEmpty();
-                assertThat(reservations.cancelledFor()).isEmpty();
+                assertThat(events.published()).isEmpty();
             }
 
             @Test

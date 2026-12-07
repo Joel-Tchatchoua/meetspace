@@ -1,7 +1,6 @@
 package com.accenture.meetspace.user.units;
 
 import com.accenture.meetspace.bootstrap.application.command.InvalidCommandException;
-import com.accenture.meetspace.user.profile.application.port.out.identity.AuthTokens;
 import com.accenture.meetspace.user.auth.application.usecases.command.login.LoginCommand;
 import com.accenture.meetspace.user.auth.application.usecases.command.login.LoginCommandHandler;
 import com.accenture.meetspace.user.auth.application.usecases.command.register.RegisterEmployeeCommand;
@@ -9,10 +8,11 @@ import com.accenture.meetspace.user.auth.application.usecases.command.register.R
 import com.accenture.meetspace.user.auth.domain.enums.LoginStatus;
 import com.accenture.meetspace.user.auth.domain.exceptions.AccountDisabledException;
 import com.accenture.meetspace.user.auth.domain.exceptions.InvalidCredentialsException;
+import com.accenture.meetspace.user.profile.application.port.out.identity.AuthTokens;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommandHandler;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
-import com.accenture.meetspace.user.units.stubs.InMemoryReservationCanceller;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,7 +114,7 @@ class LoginTest {
         @DisplayName("fails for a deactivated user, without asking for tokens")
         void failsForADeactivatedUser() {
             var userId = registeredJsmith();
-            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryReservationCanceller())
+            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryDomainEventPublisher(), Clock.systemUTC())
                     .handle(new ChangeUserStatusCommand(UUID.randomUUID(), userId, false));
 
             assertThatThrownBy(() -> handler.handle(new LoginCommand("jsmith", PASSWORD)))

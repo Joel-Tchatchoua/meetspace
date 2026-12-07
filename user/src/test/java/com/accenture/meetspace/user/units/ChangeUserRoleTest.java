@@ -14,13 +14,14 @@ import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
 import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.LastActiveAdminException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
-import com.accenture.meetspace.user.units.stubs.InMemoryReservationCanceller;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,7 +62,7 @@ class ChangeUserRoleTest {
         private final ChangeUserRoleCommandHandler handler =
                 new ChangeUserRoleCommandHandler(userRepository, identityProvider);
         private final ChangeUserStatusCommandHandler status = new ChangeUserStatusCommandHandler(
-                userRepository, identityProvider, new InMemoryReservationCanceller());
+                userRepository, identityProvider, new InMemoryDomainEventPublisher(), Clock.systemUTC());
 
         private UUID registered(String username) {
             return register.handle(new RegisterEmployeeCommand(UUID.randomUUID(), username,

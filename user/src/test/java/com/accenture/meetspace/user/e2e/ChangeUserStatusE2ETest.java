@@ -1,14 +1,19 @@
 package com.accenture.meetspace.user.e2e;
 
-import com.accenture.meetspace.user.units.stubs.InMemoryReservationCanceller;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityOperation;
+import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,7 +30,20 @@ class ChangeUserStatusE2ETest {
     UserFixtures fixtures;
 
     @Autowired
-    InMemoryReservationCanceller reservations;
+    InMemoryIdentityProvider identityProvider;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @AfterEach
+    void keycloakRecovers() {
+        identityProvider.recover();
+    }
+
+    private List<Map<String, Object>> outboxEventsOf(UUID userId) {
+        return jdbc.queryForList("select event_type, entity_type, payload from outbox_events where entity_id = ?",
+                userId.toString());
+    }
 
     private RestTestClient.ResponseSpec changeStatus(Object id, boolean active, String bearer) {
         return client.patch()
@@ -53,13 +71,40 @@ class ChangeUserStatusE2ETest {
         }
 
         @Test
-        @DisplayName("and cancels their reservations")
-        void andCancelsTheirReservations() {
+        @DisplayName("and announces it through the outbox, in the same transaction")
+        void andAnnouncesItThroughTheOutbox() {
             var userId = fixtures.registered("jsmith");
+            var adminBearer = fixtures.adminBearer("root");
 
-            changeStatus(userId, false, fixtures.adminBearer("root")).expectStatus().isOk();
+            changeStatus(userId, false, adminBearer).expectStatus().isOk();
 
-            assertThat(reservations.cancelledFor()).contains(userId);
+            assertThat(outboxEventsOf(userId)).singleElement().satisfies(event -> {
+                assertThat(event.get("event_type")).isEqualTo("user.deactivated");
+                assertThat(event.get("entity_type")).isEqualTo("user");
+                assertThat((String) event.get("payload")).contains(userId.toString())
+                        .contains(fixtures.adminId("root").toString());
+            });
+        }
+
+        @Test
+        @DisplayName("but keeps the user active and announces nothing when Keycloak fails")
+        void butKeepsTheUserActiveWhenKeycloakFails() {
+            var userId = fixtures.registered("jsmith");
+            var adminBearer = fixtures.adminBearer("root");
+            identityProvider.failOn(IdentityOperation.DISABLE_USER);
+
+            changeStatus(userId, false, adminBearer)
+                    .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+                    .expectBody()
+                    .jsonPath("$.code").isEqualTo("IDENTITY_PROVIDER_UNAVAILABLE")
+                    .jsonPath("$.service").isEqualTo("user");
+
+            assertThat(outboxEventsOf(userId)).isEmpty();
+            client.get()
+                    .uri("/api/v1/profile")
+                    .header(HttpHeaders.AUTHORIZATION, fixtures.employeeBearer("jsmith"))
+                    .exchange()
+                    .expectStatus().isOk();
         }
 
         @Test
