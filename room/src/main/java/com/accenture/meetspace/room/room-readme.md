@@ -9,9 +9,9 @@ Le module `room` gère :
 - les **sites** (bureaux) ;
 - les **salles de réunion** et leurs **équipements** ;
 - les **disponibilités** des salles par site ;
-- les **occupations**, alimentées uniquement par les événements de réservation.
+- ~~les **occupations**, alimentées uniquement par les événements de réservation~~ : non retenu, voir §2.3.
 
-Il ne connaît ni les utilisateurs ni les réservations : il ne stocke que des identifiants (`reservationId`), sans clé étrangère. Il n'appelle jamais le module booking.
+Il ne connaît ni les utilisateurs ni les réservations, et n'appelle jamais le module `reservation`. C'est `reservation` qui l'interroge, par `GetRoomQuery`, à travers l'adaptateur `RoomReservationCatalog` du monolithe.
 
 ## 2. Modèle du domaine
 
@@ -71,6 +71,10 @@ Une salle appartient à un seul site. Seul `Site` peut la créer ou la modifier 
 
 ### 2.3 Occupation (RoomOccupancy)
 
+> **Non retenu.** L'occupation des salles est tenue par le module `reservation` (table `room_occupancy`), dans la même transaction que la réservation, avec un index unique par salle et par quart d'heure. C'est la seule façon d'empêcher une double réservation sans fenêtre de cohérence à terme. Le module `room` ne consomme donc aucun événement de réservation. Voir `reservation-readme.md`, §2.3 et §12.
+
+Conception initiale, conservée pour mémoire :
+
 Enregistrement, propre au module, des créneaux où une salle est occupée.
 
 | Attribut | Règle |
@@ -84,6 +88,8 @@ Enregistrement, propre au module, des créneaux où une salle est occupée.
 - **Aucune modification possible via l'API.**
 
 ### 2.4 Événements traités (ProcessedEvent)
+
+> **Non retenu**, pour la même raison. L'inbox générique (`processed_events`) existe dans `bootstrap-core` et servirait si `room` consommait un jour des événements.
 
 - Le module enregistre l'identifiant de chaque événement déjà traité.
 - Recevoir deux fois le même événement **n'a aucun effet**.
@@ -137,6 +143,8 @@ Toutes les listes sont paginées avec les paramètres `page`, `size` et `sort`, 
 
 ### 4.4 Disponibilités (fonctionnalité principale)
 
+> **Non implémenté.** Les deux endpoints de cette section ont besoin des créneaux occupés, qui vivent dans `reservation`. Deux options : un port `OccupancyLookup` côté `room`, branché dans le monolithe sur une query interne de `reservation` (cohérence immédiate) ; ou une projection locale alimentée par les événements `reservation.*` (cohérence à terme, autonome en microservices). Voir §11.
+
 **`GET /sites/{siteId}/rooms/available`** (Query) renvoie les salles libres sur **tout** le créneau demandé.
 
 Paramètres :
@@ -164,6 +172,10 @@ Contraintes :
 Les disponibilités peuvent avoir quelques secondes de retard sur les réservations, puisqu'elles sont mises à jour par événements. Le module booking revérifie toujours avant de confirmer.
 
 ## 5. Événements consommés
+
+> **Non retenu.** L'occupation des salles est tenue par le module `reservation` (table `room_occupancy`), dans la même transaction que la réservation, avec un index unique par salle et par quart d'heure. C'est la seule façon d'empêcher une double réservation sans fenêtre de cohérence à terme. Le module `room` ne consomme donc aucun événement de réservation. Voir `reservation-readme.md`, §2.3 et §12.
+
+Conception initiale, conservée pour mémoire :
 
 Le module **écoute** les événements publiés par booking via RabbitMQ.
 
@@ -486,5 +498,5 @@ Un value object qui porte une règle (comme `Capacity`) a son propre fichier de 
 - Suppression d'une salle qui a des occupations actives futures : autorisée ?
 - Mise à jour d'un site : le fuseau horaire est-il modifiable alors que des occupations existent ?
 - `CLOSED` et `MAINTENANCE` : différence de comportement au-delà de l'exclusion des disponibilités ?
-- Critère d'ordre des événements : date d'occurrence de l'événement, ou numéro de version de la réservation ?
+- Disponibilités (§4.4) : query interne vers `reservation`, ou projection locale alimentée par les événements ?
 - Contenu exact de la réponse d'une salle pour le rôle `SERVICE`.
