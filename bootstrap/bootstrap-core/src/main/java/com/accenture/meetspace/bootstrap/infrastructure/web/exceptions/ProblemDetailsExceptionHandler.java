@@ -7,6 +7,7 @@ import com.accenture.meetspace.bootstrap.application.query.InvalidQueryException
 import com.accenture.meetspace.bootstrap.domain.BusinessRuleViolationException;
 import com.accenture.meetspace.bootstrap.domain.DomainValidationException;
 import com.accenture.meetspace.bootstrap.domain.NotFoundException;
+import com.accenture.meetspace.bootstrap.infrastructure.observability.TraceIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +22,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -28,6 +31,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import java.net.URI;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 
 public abstract class ProblemDetailsExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -178,6 +182,12 @@ public abstract class ProblemDetailsExceptionHandler extends ResponseEntityExcep
         }
         problem.setProperty("service", service());
         problem.setProperty("timestamp", clock.instant());
+        traceId().ifPresent(traceId -> problem.setProperty("traceId", traceId));
+    }
+
+    private static Optional<Object> traceId() {
+        return Optional.ofNullable(RequestContextHolder.getRequestAttributes())
+                .map(attributes -> attributes.getAttribute(TraceIdFilter.ATTRIBUTE, RequestAttributes.SCOPE_REQUEST));
     }
 
     private static String path(WebRequest request) {

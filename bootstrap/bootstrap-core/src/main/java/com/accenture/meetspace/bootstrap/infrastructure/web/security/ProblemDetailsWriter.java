@@ -1,5 +1,6 @@
 package com.accenture.meetspace.bootstrap.infrastructure.web.security;
 
+import com.accenture.meetspace.bootstrap.infrastructure.observability.TraceIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +37,9 @@ public class ProblemDetailsWriter {
         body.put("code", code);
         body.put("service", service);
         body.put("timestamp", clock.instant().toString());
+        if (request.getAttribute(TraceIdFilter.ATTRIBUTE) instanceof String traceId) {
+            body.put("traceId", traceId);
+        }
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.getOutputStream().write(jsonMapper.writeValueAsBytes(body));

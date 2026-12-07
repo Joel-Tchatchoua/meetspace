@@ -36,3 +36,33 @@ management:
           include: livenessState
         readiness:
           include: readinessState, db, rabbit
+  observations:
+    enable:
+      spring.security: false
+      tasks.scheduled.execution: false
+  tracing:
+    sampling:
+      probability: ${MEETSPACE_TRACING_SAMPLING_PROBABILITY:1.0}
+    propagation:
+      type: w3c
+  opentelemetry:
+    resource-attributes:
+      "[service.name]": ${spring.application.name}
+      "[deployment.environment.name]": ${MEETSPACE_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  otlp:
+    metrics:
+      export:
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: 30s
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

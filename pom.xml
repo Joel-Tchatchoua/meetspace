@@ -23,6 +23,7 @@
     <properties>
         <java.version>25</java.version>
         <springdoc.version>3.1.0</springdoc.version>
+        <opentelemetry-instrumentation.version>2.28.0-alpha</opentelemetry-instrumentation.version>
         <meetspace.run.skip>true</meetspace.run.skip>
     </properties>
     <dependencyManagement>
@@ -51,6 +52,11 @@
                 <groupId>com.accenture</groupId>
                 <artifactId>user</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry.instrumentation</groupId>
+                <artifactId>opentelemetry-logback-appender-1.0</artifactId>
+                <version>${opentelemetry-instrumentation.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>
