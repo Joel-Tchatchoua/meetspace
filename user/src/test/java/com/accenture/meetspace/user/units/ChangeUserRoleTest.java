@@ -5,11 +5,13 @@ import com.accenture.meetspace.user.auth.application.usecases.command.register.R
 import com.accenture.meetspace.user.auth.application.usecases.command.register.RegisterEmployeeCommandHandler;
 import com.accenture.meetspace.user.auth.domain.exceptions.EmailAlreadyTakenException;
 import com.accenture.meetspace.user.auth.domain.exceptions.UsernameAlreadyTakenException;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityOperation;
 import com.accenture.meetspace.user.profile.application.usecases.command.changerole.ChangeUserRoleCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.changerole.ChangeUserRoleCommandHandler;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommandHandler;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
+import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.LastActiveAdminException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
@@ -107,6 +109,17 @@ class ChangeUserRoleTest {
 
                 assertThat(identityProvider.roleChanges()).containsExactly(
                         new InMemoryIdentityProvider.RoleChange(keycloakUserId("jsmith"), RoleEnum.ADMIN));
+            }
+
+            @Test
+            @DisplayName("failing when the identity provider cannot change the role, so the transaction rolls back")
+            void failingWhenTheIdentityProviderCannotChangeTheRole() {
+                var userId = registered("jsmith");
+                identityProvider.failOn(IdentityOperation.CHANGE_ROLE);
+
+                assertThatThrownBy(() -> handler.handle(new ChangeUserRoleCommand(userId, RoleEnum.ADMIN)))
+                        .isInstanceOf(IdentityProviderUnavailableException.class)
+                        .hasFieldOrPropertyWithValue("code", "IDENTITY_PROVIDER_UNAVAILABLE");
             }
         }
 

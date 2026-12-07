@@ -7,17 +7,18 @@ import java.util.UUID;
 
 public interface IdentityProvider {
 
-    UUID createUser(String username, String email, String password, String firstName, String lastName, RoleEnum role);
+    UUID createUser(String username, String email, String password, String firstName, String lastName, RoleEnum role)
+            throws IdentityProviderException;
 
     Optional<IdentityUser> findUser(String username);
 
-    void deleteUser(UUID keycloakUserId);
+    void deleteUser(UUID keycloakUserId) throws IdentityProviderException;
 
-    void changeRole(UUID keycloakUserId, RoleEnum role);
+    void changeRole(UUID keycloakUserId, RoleEnum role) throws IdentityProviderException;
 
-    void enableUser(UUID keycloakUserId);
+    void enableUser(UUID keycloakUserId) throws IdentityProviderException;
 
-    void disableUser(UUID keycloakUserId);
+    void disableUser(UUID keycloakUserId) throws IdentityProviderException;
 
     Optional<AuthTokens> exchangeCredentials(String username, String password);
 

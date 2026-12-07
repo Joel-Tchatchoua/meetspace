@@ -5,9 +5,12 @@ import com.accenture.meetspace.user.auth.application.usecases.command.register.R
 import com.accenture.meetspace.user.auth.application.usecases.command.register.RegisterEmployeeCommandHandler;
 import com.accenture.meetspace.user.auth.domain.exceptions.EmailAlreadyTakenException;
 import com.accenture.meetspace.user.auth.domain.exceptions.UsernameAlreadyTakenException;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityOperation;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
-import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
+import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
+import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -212,6 +215,34 @@ class RegisterEmployeeTest {
                 assertThat(identityProvider.deletedUsers())
                         .containsExactly(identityProvider.createdUsers().getFirst().keycloakUserId());
                 assertThat(userRepository.count()).isZero();
+            }
+
+            @Test
+            @DisplayName("when the identity provider cannot create the user, saving no profile")
+            void whenTheIdentityProviderCannotCreateTheUser() {
+                identityProvider.failOn(IdentityOperation.CREATE_USER);
+
+                assertThatThrownBy(() -> handler.handle(jsmith(USER_ID)))
+                        .isInstanceOf(IdentityProviderUnavailableException.class)
+                        .hasFieldOrPropertyWithValue("code", "IDENTITY_PROVIDER_UNAVAILABLE")
+                        .hasCauseInstanceOf(IdentityProviderException.class);
+
+                assertThat(userRepository.count()).isZero();
+            }
+
+            @Test
+            @DisplayName("keeping the profile failure when the identity provider user cannot be deleted either")
+            void keepingTheProfileFailureWhenTheIdentityProviderUserCannotBeDeleted() {
+                var saveFailure = new IllegalStateException("database down");
+                userRepository.failOnSaveWith(saveFailure);
+                identityProvider.failOn(IdentityOperation.DELETE_USER);
+
+                assertThatThrownBy(() -> handler.handle(jsmith(USER_ID)))
+                        .isSameAs(saveFailure)
+                        .satisfies(failure -> assertThat(failure.getSuppressed())
+                                .singleElement()
+                                .isInstanceOf(IdentityProviderException.class)
+                                .hasFieldOrPropertyWithValue("operation", IdentityOperation.DELETE_USER));
             }
         }
     }

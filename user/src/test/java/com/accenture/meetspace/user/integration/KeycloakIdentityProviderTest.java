@@ -1,13 +1,17 @@
 package com.accenture.meetspace.user.integration;
 
-import com.accenture.meetspace.user.shared.infrastructure.adapters.out.keycloak.KeycloakClient;
-import com.accenture.meetspace.user.shared.infrastructure.config.KeycloakProperties;
 import com.accenture.meetspace.user.profile.application.port.out.identity.AuthTokens;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityOperation;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityUser;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
 import com.accenture.meetspace.user.profile.domain.exceptions.ExternalServiceUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.IdentityAlreadyExistsException;
+import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.infrastructure.adapters.out.identity.KeycloakIdentityProvider;
+import com.accenture.meetspace.user.shared.infrastructure.adapters.out.keycloak.KeycloakClient;
+import com.accenture.meetspace.user.shared.infrastructure.config.KeycloakProperties;
+import com.accenture.meetspace.user.units.stubs.MutableClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +41,7 @@ class KeycloakIdentityProviderTest {
     private static final String ROLE_MAPPINGS_PATH = USER_PATH + "/role-mappings/realm";
     private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
+    private final MutableClock clock = new MutableClock(Instant.parse("2026-11-02T06:00:00Z"));
     private FakeKeycloakServer keycloak;
     private KeycloakIdentityProvider provider;
 
@@ -46,7 +52,7 @@ class KeycloakIdentityProviderTest {
         keycloak.respond("GET", EMPLOYEE_ROLE_PATH, 200, EMPLOYEE_ROLE);
         keycloak.respond("GET", ADMIN_ROLE_PATH, 200, ADMIN_ROLE);
         provider = new KeycloakIdentityProvider(new KeycloakClient(
-                new KeycloakProperties(keycloak.url(), "meetspace", "backend", "s3cret", TIMEOUT, TIMEOUT)));
+                new KeycloakProperties(keycloak.url(), "meetspace", "backend", "s3cret", TIMEOUT, TIMEOUT), clock));
     }
 
     @AfterEach
@@ -54,7 +60,7 @@ class KeycloakIdentityProviderTest {
         keycloak.close();
     }
 
-    private UUID createJsmith() {
+    private UUID createJsmith() throws IdentityProviderException {
         return provider.createUser("jsmith", "jsmith@accenture.com", "Passw0rd!", "John", "Smith",
                 RoleEnum.EMPLOYEE);
     }
@@ -70,7 +76,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("returns the id given by Keycloak in the location")
-        void returnsTheIdGivenByKeycloak() {
+        void returnsTheIdGivenByKeycloak() throws IdentityProviderException {
             givenUserCreationSucceeds();
 
             assertThat(createJsmith()).isEqualTo(KEYCLOAK_USER_ID);
@@ -78,7 +84,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("uses a service-account token")
-        void usesAServiceAccountToken() {
+        void usesAServiceAccountToken() throws IdentityProviderException {
             givenUserCreationSucceeds();
 
             createJsmith();
@@ -93,7 +99,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("sends the user with a permanent password, enabled")
-        void sendsTheUserWithAPermanentPassword() {
+        void sendsTheUserWithAPermanentPassword() throws IdentityProviderException {
             givenUserCreationSucceeds();
 
             createJsmith();
@@ -112,7 +118,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("assigns the role")
-        void assignsTheRole() {
+        void assignsTheRole() throws IdentityProviderException {
             givenUserCreationSucceeds();
 
             createJsmith();
@@ -140,7 +146,8 @@ class KeycloakIdentityProviderTest {
             keycloak.respond("DELETE", USER_PATH, 204, "");
 
             assertThatThrownBy(KeycloakIdentityProviderTest.this::createJsmith)
-                    .isInstanceOf(ExternalServiceUnavailableException.class);
+                    .isInstanceOf(IdentityProviderException.class)
+                    .hasFieldOrPropertyWithValue("operation", IdentityOperation.CREATE_USER);
 
             assertThat(keycloak.requests("DELETE", USER_PATH)).hasSize(1);
         }
@@ -151,7 +158,8 @@ class KeycloakIdentityProviderTest {
             keycloak.respond("POST", TOKEN_PATH, 401, "{\"error\":\"unauthorized_client\"}");
 
             assertThatThrownBy(KeycloakIdentityProviderTest.this::createJsmith)
-                    .isInstanceOf(ExternalServiceUnavailableException.class);
+                    .isInstanceOf(IdentityProviderException.class)
+                    .hasFieldOrPropertyWithValue("operation", IdentityOperation.CREATE_USER);
             assertThat(keycloak.requests("POST", USERS_PATH)).isEmpty();
         }
     }
@@ -201,7 +209,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("deletes the user")
-        void deletesTheUser() {
+        void deletesTheUser() throws IdentityProviderException {
             keycloak.respond("DELETE", USER_PATH, 204, "");
 
             provider.deleteUser(KEYCLOAK_USER_ID);
@@ -212,7 +220,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("accepts a user who is already gone")
-        void acceptsAUserWhoIsAlreadyGone() {
+        void acceptsAUserWhoIsAlreadyGone() throws IdentityProviderException {
             keycloak.respond("DELETE", USER_PATH, 404, "");
 
             provider.deleteUser(KEYCLOAK_USER_ID);
@@ -226,7 +234,9 @@ class KeycloakIdentityProviderTest {
             keycloak.respond("DELETE", USER_PATH, 500, "");
 
             assertThatThrownBy(() -> provider.deleteUser(KEYCLOAK_USER_ID))
-                    .isInstanceOf(ExternalServiceUnavailableException.class);
+                    .isInstanceOf(IdentityProviderException.class)
+                    .hasFieldOrPropertyWithValue("operation", IdentityOperation.DELETE_USER)
+                    .hasFieldOrPropertyWithValue("subject", KEYCLOAK_USER_ID.toString());
         }
     }
 
@@ -242,7 +252,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("to ADMIN adds ADMIN and removes EMPLOYEE")
-        void toAdmin() {
+        void toAdmin() throws IdentityProviderException {
             provider.changeRole(KEYCLOAK_USER_ID, RoleEnum.ADMIN);
 
             assertThat(keycloak.requests("POST", ROLE_MAPPINGS_PATH).getFirst().body()).contains("role-admin");
@@ -251,11 +261,38 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("to EMPLOYEE adds EMPLOYEE and removes ADMIN")
-        void toEmployee() {
+        void toEmployee() throws IdentityProviderException {
             provider.changeRole(KEYCLOAK_USER_ID, RoleEnum.EMPLOYEE);
 
             assertThat(keycloak.requests("POST", ROLE_MAPPINGS_PATH).getFirst().body()).contains("role-employee");
             assertThat(keycloak.requests("DELETE", ROLE_MAPPINGS_PATH).getFirst().body()).contains("role-admin");
+        }
+
+        @Test
+        @DisplayName("takes the new role back when the previous one cannot be removed")
+        void takesTheNewRoleBackWhenThePreviousOneCannotBeRemoved() {
+            keycloak.respond("DELETE", ROLE_MAPPINGS_PATH, 500, "");
+
+            assertThatThrownBy(() -> provider.changeRole(KEYCLOAK_USER_ID, RoleEnum.ADMIN))
+                    .isInstanceOf(IdentityProviderException.class)
+                    .hasFieldOrPropertyWithValue("operation", IdentityOperation.CHANGE_ROLE);
+
+            assertThat(keycloak.requests("DELETE", ROLE_MAPPINGS_PATH))
+                    .extracting(FakeKeycloakServer.Request::body)
+                    .satisfiesExactly(
+                            previousRole -> assertThat(previousRole).contains("role-employee"),
+                            newRole -> assertThat(newRole).contains("role-admin"));
+        }
+
+        @Test
+        @DisplayName("leaves the roles untouched when the new one cannot be added")
+        void leavesTheRolesUntouchedWhenTheNewOneCannotBeAdded() {
+            keycloak.respond("POST", ROLE_MAPPINGS_PATH, 500, "");
+
+            assertThatThrownBy(() -> provider.changeRole(KEYCLOAK_USER_ID, RoleEnum.ADMIN))
+                    .isInstanceOf(IdentityProviderException.class);
+
+            assertThat(keycloak.requests("DELETE", ROLE_MAPPINGS_PATH)).isEmpty();
         }
     }
 
@@ -270,7 +307,7 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("disableUser disables the user")
-        void disableUserDisablesTheUser() {
+        void disableUserDisablesTheUser() throws IdentityProviderException {
             provider.disableUser(KEYCLOAK_USER_ID);
 
             assertThat(keycloak.requests("PUT", USER_PATH).getFirst().body()).isEqualTo("{\"enabled\":false}");
@@ -278,10 +315,64 @@ class KeycloakIdentityProviderTest {
 
         @Test
         @DisplayName("enableUser enables the user")
-        void enableUserEnablesTheUser() {
+        void enableUserEnablesTheUser() throws IdentityProviderException {
             provider.enableUser(KEYCLOAK_USER_ID);
 
             assertThat(keycloak.requests("PUT", USER_PATH).getFirst().body()).isEqualTo("{\"enabled\":true}");
+        }
+
+        @Test
+        @DisplayName("disableUser reports a failure the caller must handle")
+        void disableUserReportsAFailure() {
+            keycloak.respond("PUT", USER_PATH, 503, "");
+
+            assertThatThrownBy(() -> provider.disableUser(KEYCLOAK_USER_ID))
+                    .isInstanceOf(IdentityProviderException.class)
+                    .hasFieldOrPropertyWithValue("operation", IdentityOperation.DISABLE_USER);
+        }
+    }
+
+    @Nested
+    @DisplayName("service-account token")
+    class ServiceAccountToken {
+
+        @BeforeEach
+        void givenUserUpdateSucceeds() {
+            keycloak.respond("PUT", USER_PATH, 204, "");
+        }
+
+        @Test
+        @DisplayName("is reused until 30 seconds before it expires")
+        void isReusedUntil30SecondsBeforeItExpires() throws IdentityProviderException {
+            keycloak.respond("POST", TOKEN_PATH, 200, "{\"access_token\":\"service-token\",\"expires_in\":300}");
+
+            provider.disableUser(KEYCLOAK_USER_ID);
+            clock.moveTo(clock.instant().plusSeconds(269));
+            provider.enableUser(KEYCLOAK_USER_ID);
+
+            assertThat(keycloak.requests("POST", TOKEN_PATH)).hasSize(1);
+            assertThat(keycloak.requests("PUT", USER_PATH)).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("is renewed 30 seconds before it expires")
+        void isRenewed30SecondsBeforeItExpires() throws IdentityProviderException {
+            keycloak.respond("POST", TOKEN_PATH, 200, "{\"access_token\":\"service-token\",\"expires_in\":300}");
+
+            provider.disableUser(KEYCLOAK_USER_ID);
+            clock.moveTo(clock.instant().plusSeconds(270));
+            provider.enableUser(KEYCLOAK_USER_ID);
+
+            assertThat(keycloak.requests("POST", TOKEN_PATH)).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("is requested again when Keycloak gives no lifetime")
+        void isRequestedAgainWhenKeycloakGivesNoLifetime() throws IdentityProviderException {
+            provider.disableUser(KEYCLOAK_USER_ID);
+            provider.enableUser(KEYCLOAK_USER_ID);
+
+            assertThat(keycloak.requests("POST", TOKEN_PATH)).hasSize(2);
         }
     }
 
@@ -347,7 +438,7 @@ class KeycloakIdentityProviderTest {
 
             assertThatThrownBy(() -> provider.exchangeCredentials("jsmith", "Passw0rd!"))
                     .isInstanceOf(ExternalServiceUnavailableException.class)
-                    .hasFieldOrPropertyWithValue("code", "SERVICE_UNAVAILABLE");
+                    .hasFieldOrPropertyWithValue("code", "IDENTITY_PROVIDER_UNAVAILABLE");
         }
 
         @Test
@@ -406,6 +497,9 @@ class KeycloakIdentityProviderTest {
         keycloak.close();
 
         assertThatThrownBy(() -> provider.disableUser(KEYCLOAK_USER_ID))
-                .isInstanceOf(ExternalServiceUnavailableException.class);
+                .isInstanceOf(IdentityProviderException.class)
+                .hasFieldOrPropertyWithValue("operation", IdentityOperation.DISABLE_USER);
+        assertThatThrownBy(() -> provider.findUser("jsmith"))
+                .isInstanceOf(IdentityProviderUnavailableException.class);
     }
 }

@@ -1,15 +1,19 @@
 package com.accenture.meetspace.user.units.stubs;
 
 import com.accenture.meetspace.user.profile.application.port.out.identity.AuthTokens;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityOperation;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProvider;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityUser;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public final class InMemoryIdentityProvider implements IdentityProvider {
@@ -31,10 +35,22 @@ public final class InMemoryIdentityProvider implements IdentityProvider {
     private final List<RoleChange> roleChanges = new ArrayList<>();
     private final List<UUID> enabledUsers = new ArrayList<>();
     private final List<UUID> disabledUsers = new ArrayList<>();
+    private final Set<IdentityOperation> failingOperations = EnumSet.noneOf(IdentityOperation.class);
+
+    public void failOn(IdentityOperation operation) {
+        failingOperations.add(operation);
+    }
+
+    private void failIfRequested(IdentityOperation operation, String subject) throws IdentityProviderException {
+        if (failingOperations.contains(operation)) {
+            throw new IdentityProviderException(operation, subject, new IllegalStateException("Keycloak is down"));
+        }
+    }
 
     @Override
     public UUID createUser(String username, String email, String password, String firstName, String lastName,
-                           RoleEnum role) {
+                           RoleEnum role) throws IdentityProviderException {
+        failIfRequested(IdentityOperation.CREATE_USER, username);
         var keycloakUserId = UUID.randomUUID();
         createdUsers.add(new CreatedUser(keycloakUserId, username, email, password, firstName, lastName, role));
         accounts.put(username, new IdentityUser(keycloakUserId, username, email, firstName, lastName));
@@ -53,12 +69,14 @@ public final class InMemoryIdentityProvider implements IdentityProvider {
     }
 
     @Override
-    public void deleteUser(UUID keycloakUserId) {
+    public void deleteUser(UUID keycloakUserId) throws IdentityProviderException {
+        failIfRequested(IdentityOperation.DELETE_USER, keycloakUserId.toString());
         deletedUsers.add(keycloakUserId);
     }
 
     @Override
-    public void changeRole(UUID keycloakUserId, RoleEnum role) {
+    public void changeRole(UUID keycloakUserId, RoleEnum role) throws IdentityProviderException {
+        failIfRequested(IdentityOperation.CHANGE_ROLE, keycloakUserId.toString());
         roleChanges.add(new RoleChange(keycloakUserId, role));
     }
 
@@ -98,12 +116,14 @@ public final class InMemoryIdentityProvider implements IdentityProvider {
     }
 
     @Override
-    public void enableUser(UUID keycloakUserId) {
+    public void enableUser(UUID keycloakUserId) throws IdentityProviderException {
+        failIfRequested(IdentityOperation.ENABLE_USER, keycloakUserId.toString());
         enabledUsers.add(keycloakUserId);
     }
 
     @Override
-    public void disableUser(UUID keycloakUserId) {
+    public void disableUser(UUID keycloakUserId) throws IdentityProviderException {
+        failIfRequested(IdentityOperation.DISABLE_USER, keycloakUserId.toString());
         disabledUsers.add(keycloakUserId);
     }
 

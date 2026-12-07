@@ -2,8 +2,10 @@ package com.accenture.meetspace.user.profile.application.usecases.command.change
 
 import com.accenture.meetspace.bootstrap.application.command.CommandHandler;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProvider;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.port.out.repository.UserRepository;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
+import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
 
 import java.util.UUID;
@@ -35,7 +37,7 @@ public class ChangeUserRoleCommandHandler implements CommandHandler<ChangeUserRo
                 .orElseThrow(() -> new UserNotFoundException(userId))
                 .promote();
         userRepository.save(admin);
-        identityProvider.changeRole(admin.snapshot().user().keycloakUserId(), RoleEnum.ADMIN);
+        changeRole(admin.snapshot().user().keycloakUserId(), RoleEnum.ADMIN);
     }
 
     private void demote(UUID userId) {
@@ -46,6 +48,14 @@ public class ChangeUserRoleCommandHandler implements CommandHandler<ChangeUserRo
                 .orElseThrow(() -> new UserNotFoundException(userId))
                 .demote(userRepository.countActiveAdmins());
         userRepository.save(employee);
-        identityProvider.changeRole(employee.snapshot().user().keycloakUserId(), RoleEnum.EMPLOYEE);
+        changeRole(employee.snapshot().user().keycloakUserId(), RoleEnum.EMPLOYEE);
+    }
+
+    private void changeRole(UUID keycloakUserId, RoleEnum role) {
+        try {
+            identityProvider.changeRole(keycloakUserId, role);
+        } catch (IdentityProviderException e) {
+            throw new IdentityProviderUnavailableException("the change of role to " + role, e);
+        }
     }
 }

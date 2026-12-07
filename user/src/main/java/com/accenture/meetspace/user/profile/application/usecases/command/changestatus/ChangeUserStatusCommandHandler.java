@@ -2,9 +2,11 @@ package com.accenture.meetspace.user.profile.application.usecases.command.change
 
 import com.accenture.meetspace.bootstrap.application.command.CommandHandler;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProvider;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.port.out.repository.UserRepository;
 import com.accenture.meetspace.user.profile.application.port.out.reservation.ReservationCanceller;
 import com.accenture.meetspace.user.profile.domain.entities.User;
+import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
 
 public class ChangeUserStatusCommandHandler
@@ -36,15 +38,23 @@ public class ChangeUserStatusCommandHandler
     private void activate(User user) {
         if (user.activate()) {
             userRepository.save(user);
-            identityProvider.enableUser(user.snapshot().keycloakUserId());
+            try {
+                identityProvider.enableUser(user.snapshot().keycloakUserId());
+            } catch (IdentityProviderException e) {
+                throw new IdentityProviderUnavailableException("the activation", e);
+            }
         }
     }
 
     private void deactivate(User user, ChangeUserStatusCommand command) {
         if (user.deactivate(command.actorId())) {
             userRepository.save(user);
-            identityProvider.disableUser(user.snapshot().keycloakUserId());
             reservationCanceller.cancelUpcomingReservations(command.userId());
+            try {
+                identityProvider.disableUser(user.snapshot().keycloakUserId());
+            } catch (IdentityProviderException e) {
+                throw new IdentityProviderUnavailableException("the deactivation", e);
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 package com.accenture.meetspace.user.shared.infrastructure.adapters.out.keycloak;
 
+import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.shared.infrastructure.config.KeycloakProperties;
-import com.accenture.meetspace.user.profile.domain.exceptions.ExternalServiceUnavailableException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -12,6 +12,10 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 public class KeycloakClient {
@@ -21,14 +25,27 @@ public class KeycloakClient {
     private static final String ADMIN_PATH = "/admin/realms/{realm}";
 
     public record TokenResponse(@JsonProperty("access_token") String accessToken,
-                                @JsonProperty("refresh_token") String refreshToken) {
+                                @JsonProperty("refresh_token") String refreshToken,
+                                @JsonProperty("expires_in") Long expiresIn) {
     }
 
-    private final KeycloakProperties properties;
-    private final RestClient http;
+    private record ServiceToken(String value, Instant renewAt) {
 
-    public KeycloakClient(KeycloakProperties properties) {
+        boolean isValidAt(Instant now) {
+            return now.isBefore(renewAt);
+        }
+    }
+
+    private static final Duration RENEWAL_MARGIN = Duration.ofSeconds(30);
+
+    private final KeycloakProperties properties;
+    private final Clock clock;
+    private final RestClient http;
+    private final AtomicReference<ServiceToken> serviceToken = new AtomicReference<>();
+
+    public KeycloakClient(KeycloakProperties properties, Clock clock) {
         this.properties = properties;
+        this.clock = clock;
         var requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build());
         requestFactory.setReadTimeout(properties.readTimeout());
@@ -67,7 +84,7 @@ public class KeycloakClient {
         try {
             return request.get();
         } catch (RestClientException e) {
-            throw new ExternalServiceUnavailableException("Keycloak");
+            throw new IdentityProviderUnavailableException();
         }
     }
 
@@ -79,9 +96,19 @@ public class KeycloakClient {
     }
 
     private String serviceToken() {
+        var now = clock.instant();
+        var cached = serviceToken.get();
+        if (cached != null && cached.isValidAt(now)) {
+            return cached.value();
+        }
         var form = clientForm();
         form.add("grant_type", "client_credentials");
-        return requestToken(form).accessToken();
+        var response = requestToken(form);
+        if (response.expiresIn() != null) {
+            serviceToken.set(new ServiceToken(response.accessToken(),
+                    now.plusSeconds(response.expiresIn()).minus(RENEWAL_MARGIN)));
+        }
+        return response.accessToken();
     }
 
     private TokenResponse requestToken(MultiValueMap<String, String> form) {

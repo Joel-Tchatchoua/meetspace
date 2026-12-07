@@ -3,9 +3,12 @@ package com.accenture.meetspace.user.units;
 import com.accenture.meetspace.bootstrap.application.command.InvalidCommandException;
 import com.accenture.meetspace.user.auth.application.usecases.command.register.RegisterEmployeeCommand;
 import com.accenture.meetspace.user.auth.application.usecases.command.register.RegisterEmployeeCommandHandler;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityOperation;
+import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommandHandler;
 import com.accenture.meetspace.user.profile.domain.exceptions.CannotDeactivateOwnAccountException;
+import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
 import com.accenture.meetspace.user.units.stubs.InMemoryReservationCanceller;
@@ -151,6 +154,27 @@ class ChangeUserStatusTest {
                 assertThat(users.findUser(userId).orElseThrow().snapshot().active()).isTrue();
                 assertThat(identityProvider.disabledUsers()).isEmpty();
                 assertThat(reservations.cancelledFor()).isEmpty();
+            }
+
+            @Test
+            @DisplayName("when the identity provider cannot disable the user, so the transaction rolls back")
+            void whenTheIdentityProviderCannotDisableTheUser() {
+                identityProvider.failOn(IdentityOperation.DISABLE_USER);
+
+                assertThatThrownBy(() -> handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, false)))
+                        .isInstanceOf(IdentityProviderUnavailableException.class)
+                        .hasFieldOrPropertyWithValue("code", "IDENTITY_PROVIDER_UNAVAILABLE")
+                        .hasCauseInstanceOf(IdentityProviderException.class);
+            }
+
+            @Test
+            @DisplayName("when the identity provider cannot enable the user")
+            void whenTheIdentityProviderCannotEnableTheUser() {
+                handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, false));
+                identityProvider.failOn(IdentityOperation.ENABLE_USER);
+
+                assertThatThrownBy(() -> handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, true)))
+                        .isInstanceOf(IdentityProviderUnavailableException.class);
             }
 
             @Test

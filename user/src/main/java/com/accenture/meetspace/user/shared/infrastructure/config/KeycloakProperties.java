@@ -8,7 +8,7 @@ import java.time.Duration;
 @ConfigurationProperties("meetspace.keycloak")
 public record KeycloakProperties(String baseUrl, String realm, String clientId, String clientSecret,
                                  @DefaultValue("2s") Duration connectTimeout,
-                                 @DefaultValue("5s") Duration readTimeout) {
+                                 @DefaultValue("3s") Duration readTimeout) {
 
     @Override
     public String toString() {
