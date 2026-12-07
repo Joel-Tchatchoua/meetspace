@@ -62,18 +62,22 @@ public class JpaReservationRepository implements ReservationRepository {
     }
 
     @Override
-    public RoomAgenda roomAgenda(UUID roomId, TimeSlot window) {
-        return new RoomAgenda(slotsOf(jpaRepository.findInRoom(roomId.toString(), OCCUPYING_ROOM, window.start(),
-                window.end())));
+    public RoomAgenda roomAgenda(UUID roomId, TimeSlot window, Set<ReservationId> excluded) {
+        return new RoomAgenda(slotsOf(jpaRepository.findInRoom(roomId.toString(), idsOf(excluded), OCCUPYING_ROOM,
+                window.start(), window.end())));
     }
 
     @Override
-    public OrganizerAgenda agendaOf(UUID userId, TimeSlot window) {
-        var meetings = jpaRepository.findAttendedBy(userId.toString(), OCCUPYING_ROOM, AttendeeResponse.ACCEPTED,
-                window.start(), window.end());
-        var organized = jpaRepository.countOrganizedBy(userId.toString(), ReservationStatus.CANCELLED,
-                window.start(), window.end());
+    public OrganizerAgenda agendaOf(UUID userId, TimeSlot window, Set<ReservationId> excluded) {
+        var meetings = jpaRepository.findAttendedBy(userId.toString(), idsOf(excluded), OCCUPYING_ROOM,
+                AttendeeResponse.ACCEPTED, window.start(), window.end());
+        var organized = jpaRepository.countOrganizedBy(userId.toString(), idsOf(excluded),
+                ReservationStatus.CANCELLED, window.start(), window.end());
         return new OrganizerAgenda(slotsOf(meetings), organized);
+    }
+
+    private static Set<String> idsOf(Set<ReservationId> reservations) {
+        return reservations.stream().map(id -> id.value().toString()).collect(Collectors.toUnmodifiableSet());
     }
 
     private static List<TimeSlot> slotsOf(List<ReservationModel> reservations) {

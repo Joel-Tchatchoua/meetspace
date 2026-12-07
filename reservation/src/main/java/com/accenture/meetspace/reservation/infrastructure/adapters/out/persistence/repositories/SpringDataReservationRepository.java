@@ -23,23 +23,27 @@ public interface SpringDataReservationRepository extends JpaRepository<Reservati
     @Query("""
             select r from ReservationModel r
              where r.roomId = :roomId
+               and r.id not in :excluded
                and r.status in :statuses
                and r.startAt < :until
                and r.endAt > :from
             """)
     List<ReservationModel> findInRoom(@Param("roomId") String roomId,
+                                      @Param("excluded") Collection<String> excluded,
                                       @Param("statuses") Collection<ReservationStatus> statuses,
                                       @Param("from") Instant from, @Param("until") Instant until);
 
     @Query("""
             select distinct r from ReservationModel r
               left join r.attendees a
-             where r.status in :statuses
+             where r.id not in :excluded
+               and r.status in :statuses
                and r.startAt < :until
                and r.endAt > :from
                and (r.organizerId = :userId or (a.userId = :userId and a.response = :accepted))
             """)
     List<ReservationModel> findAttendedBy(@Param("userId") String userId,
+                                          @Param("excluded") Collection<String> excluded,
                                           @Param("statuses") Collection<ReservationStatus> statuses,
                                           @Param("accepted") AttendeeResponse accepted,
                                           @Param("from") Instant from, @Param("until") Instant until);
@@ -47,10 +51,12 @@ public interface SpringDataReservationRepository extends JpaRepository<Reservati
     @Query("""
             select count(r) from ReservationModel r
              where r.organizerId = :organizerId
+               and r.id not in :excluded
                and r.status <> :cancelled
                and r.startAt < :until
                and r.endAt > :from
             """)
-    int countOrganizedBy(@Param("organizerId") String organizerId, @Param("cancelled") ReservationStatus cancelled,
+    int countOrganizedBy(@Param("organizerId") String organizerId,
+                         @Param("excluded") Collection<String> excluded, @Param("cancelled") ReservationStatus cancelled,
                          @Param("from") Instant from, @Param("until") Instant until);
 }

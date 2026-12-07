@@ -4,6 +4,8 @@ import com.accenture.meetspace.reservation.domain.entities.Attendee;
 import com.accenture.meetspace.reservation.domain.entities.Reservation;
 import com.accenture.meetspace.reservation.domain.vo.AttendeeId;
 import com.accenture.meetspace.reservation.domain.vo.BookedRoom;
+import com.accenture.meetspace.reservation.domain.vo.Cancellation;
+import com.accenture.meetspace.reservation.domain.vo.CheckIn;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.persistence.models.ReservationAttendeeModel;
@@ -51,7 +53,11 @@ public class ReservationModelMapper {
                         .sorted(Comparator.comparing(ReservationAttendeeModel::getCreatedAt)
                                 .thenComparing(ReservationAttendeeModel::getId))
                         .map(ReservationModelMapper::toSnapshot)
-                        .toList()));
+                        .toList(),
+                model.getCancelledBy() == null ? null
+                        : new Cancellation(UUID.fromString(model.getCancelledBy()), model.getCancellationReason()),
+                model.getCheckedInBy() == null ? null
+                        : new CheckIn(UUID.fromString(model.getCheckedInBy()), model.getCheckedInAt())));
     }
 
     public ReservationModel toNewModel(Reservation.Snapshot snapshot) {
@@ -76,6 +82,10 @@ public class ReservationModelMapper {
         model.setEndAt(snapshot.slot().end());
         model.setExternalGuests(snapshot.externalGuests());
         model.setStatus(snapshot.status());
+        model.setCancelledBy(snapshot.cancellation() == null ? null : snapshot.cancellation().cancelledBy().toString());
+        model.setCancellationReason(snapshot.cancellation() == null ? null : snapshot.cancellation().reason());
+        model.setCheckedInBy(snapshot.checkIn() == null ? null : snapshot.checkIn().checkedInBy().toString());
+        model.setCheckedInAt(snapshot.checkIn() == null ? null : snapshot.checkIn().checkedInAt());
         updateAttendees(model, snapshot.attendees());
         updateOccupancy(model, snapshot);
     }

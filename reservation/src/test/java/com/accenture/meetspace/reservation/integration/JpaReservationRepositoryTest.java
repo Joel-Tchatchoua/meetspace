@@ -8,6 +8,9 @@ import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import com.accenture.meetspace.reservation.domain.exceptions.RoomSlotTakenException;
 import com.accenture.meetspace.reservation.domain.vo.Availability;
 import com.accenture.meetspace.reservation.domain.vo.BookingPolicy;
+import com.accenture.meetspace.reservation.domain.vo.Cancellation;
+import com.accenture.meetspace.reservation.domain.vo.CheckIn;
+import com.accenture.meetspace.reservation.domain.vo.CheckInPolicy;
 import com.accenture.meetspace.reservation.domain.vo.Invitee;
 import com.accenture.meetspace.reservation.domain.vo.MeetingDetails;
 import com.accenture.meetspace.reservation.domain.vo.OrganizerAgenda;
@@ -23,12 +26,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -94,9 +100,15 @@ class JpaReservationRepositoryTest {
 
     private static Reservation withStatus(Reservation reservation, ReservationStatus status) {
         var snapshot = reservation.snapshot();
+        var cancellation = status == ReservationStatus.CANCELLED
+                ? new Cancellation(snapshot.organizerId(), "Plans changed")
+                : null;
+        var checkIn = status == ReservationStatus.CHECKED_IN || status == ReservationStatus.COMPLETED
+                ? new CheckIn(snapshot.organizerId(), snapshot.slot().start())
+                : null;
         return Reservation.restore(new Reservation.Snapshot(snapshot.id(), snapshot.organizerId(), snapshot.bookedRoom(),
                 snapshot.title(), snapshot.description(), snapshot.slot(), snapshot.externalGuests(), status,
-                snapshot.attendees()));
+                snapshot.attendees(), cancellation, checkIn));
     }
 
     private static Reservation withAcceptedAttendees(Reservation reservation) {
@@ -105,7 +117,7 @@ class JpaReservationRepositoryTest {
                 snapshot.title(), snapshot.description(), snapshot.slot(), snapshot.externalGuests(),
                 snapshot.status(), snapshot.attendees().stream()
                 .map(attendee -> new Attendee.Snapshot(attendee.id(), attendee.userId(), AttendeeResponse.ACCEPTED))
-                .toList()));
+                .toList(), snapshot.cancellation(), snapshot.checkIn()));
     }
 
     private void flushAndClear() {
@@ -238,7 +250,7 @@ class JpaReservationRepositoryTest {
             repository.save(booked(OTHER_ROOM_ID, ORGANIZER_ID, "15:00", "16:00", List.of()));
             flushAndClear();
 
-            var agenda = repository.roomAgenda(ROOM_ID, WHOLE_TUESDAY);
+            var agenda = repository.roomAgenda(ROOM_ID, WHOLE_TUESDAY, Set.of());
 
             assertThat(agenda.bookings()).containsExactlyInAnyOrder(
                     confirmed.snapshot().slot(),
@@ -251,7 +263,7 @@ class JpaReservationRepositoryTest {
             repository.save(booked("09:00", "10:00"));
             flushAndClear();
 
-            var agenda = repository.roomAgenda(ROOM_ID, TimeSlot.wholeDay(TUESDAY.plusDays(1), MAURITIUS));
+            var agenda = repository.roomAgenda(ROOM_ID, TimeSlot.wholeDay(TUESDAY.plusDays(1), MAURITIUS), Set.of());
 
             assertThat(agenda.bookings()).isEmpty();
         }
@@ -275,7 +287,7 @@ class JpaReservationRepositoryTest {
             repository.save(withStatus(booked("15:00", "16:00"), ReservationStatus.CANCELLED));
             flushAndClear();
 
-            var agenda = repository.agendaOf(ORGANIZER_ID, WHOLE_TUESDAY);
+            var agenda = repository.agendaOf(ORGANIZER_ID, WHOLE_TUESDAY, Set.of());
 
             assertThat(agenda.meetings())
                     .containsExactlyInAnyOrder(organized.snapshot().slot(), accepted.snapshot().slot());
@@ -291,9 +303,115 @@ class JpaReservationRepositoryTest {
             repository.save(booked(ROOM_ID, UUID.randomUUID(), "13:00", "14:00", List.of()));
             flushAndClear();
 
-            var agenda = repository.agendaOf(ORGANIZER_ID, WHOLE_TUESDAY);
+            var agenda = repository.agendaOf(ORGANIZER_ID, WHOLE_TUESDAY, Set.of());
 
             assertThat(agenda.organizedReservations()).isEqualTo(3);
+        }
+    }
+
+    @Nested
+    @DisplayName("agendas of an existing reservation")
+    class AgendasOfAnExistingReservation {
+
+        @Test
+        @DisplayName("leave out the excluded reservation from the room, the meetings and the count")
+        void leaveOutTheExcludedReservation() {
+            var excluded = booked("09:00", "10:00");
+            var kept = booked("11:00", "12:00");
+            repository.save(excluded);
+            repository.save(kept);
+            flushAndClear();
+            var ignored = Set.of(excluded.snapshot().id());
+
+            assertThat(repository.roomAgenda(ROOM_ID, WHOLE_TUESDAY, ignored).bookings())
+                    .containsExactly(kept.snapshot().slot());
+            var agenda = repository.agendaOf(ORGANIZER_ID, WHOLE_TUESDAY, ignored);
+            assertThat(agenda.meetings()).containsExactly(kept.snapshot().slot());
+            assertThat(agenda.organizedReservations()).isEqualTo(1);
+        }
+    }
+
+    @Nested
+    @DisplayName("changes of an existing reservation")
+    class ChangesOfAnExistingReservation {
+
+        private List<LocalTime> occupiedQuarterHours(UUID roomId) {
+            return jdbc.queryForList("select slot_start from room_occupancy where room_id = ? and deleted_at is null"
+                            + " order by slot_start", Timestamp.class, roomId.toString()).stream()
+                    .map(start -> start.toInstant().atZone(MAURITIUS).toLocalTime())
+                    .toList();
+        }
+
+        @Test
+        @DisplayName("move the room occupancy with a rescheduled slot, even overlapping the former one")
+        void moveTheRoomOccupancy() {
+            var reservation = booked(ROOM_ID, ORGANIZER_ID, "09:00", "10:00", List.of(JSMITH));
+            repository.save(reservation);
+            flushAndClear();
+            var stored = repository.findById(reservation.snapshot().id()).orElseThrow();
+
+            stored.reschedule(ORGANIZER_ID, room(ROOM_ID), new MeetingDetails("Sprint planning", null, TUESDAY,
+                    LocalTime.of(9, 30), LocalTime.of(10, 30), 0), List.of(JSMITH), new Availability(
+                    new RoomAgenda(List.of()), new OrganizerAgenda(List.of(), 0)), POLICY, MONDAY_10_AM);
+            repository.save(stored);
+            flushAndClear();
+
+            assertThat(occupiedQuarterHours(ROOM_ID)).containsExactly(LocalTime.of(9, 30), LocalTime.of(9, 45),
+                    LocalTime.of(10, 0), LocalTime.of(10, 15));
+            repository.save(booked(ROOM_ID, UUID.randomUUID(), "09:00", "09:30", List.of()));
+            flushAndClear();
+            assertThat(activeSlots(ROOM_ID)).isEqualTo(6);
+        }
+
+        @Test
+        @DisplayName("keep who cancelled and why")
+        void keepWhoCancelledAndWhy() {
+            var reservation = booked("09:00", "10:00");
+            repository.save(reservation);
+            flushAndClear();
+            var stored = repository.findById(reservation.snapshot().id()).orElseThrow();
+
+            stored.cancelByOrganizer(ORGANIZER_ID, "Plans changed", MONDAY_10_AM);
+            repository.save(stored);
+            flushAndClear();
+
+            var cancelled = repository.findById(reservation.snapshot().id()).orElseThrow().snapshot();
+            assertThat(cancelled.status()).isEqualTo(ReservationStatus.CANCELLED);
+            assertThat(cancelled.cancellation()).isEqualTo(new Cancellation(ORGANIZER_ID, "Plans changed"));
+            assertThat(activeSlots(ROOM_ID)).isZero();
+        }
+
+        @Test
+        @DisplayName("keep who checked in and when")
+        void keepWhoCheckedInAndWhen() {
+            var reservation = booked("09:00", "10:00");
+            repository.save(reservation);
+            flushAndClear();
+            var stored = repository.findById(reservation.snapshot().id()).orElseThrow();
+            var nineOClock = TimeSlot.of(TUESDAY, LocalTime.of(9, 0), LocalTime.of(10, 0), MAURITIUS).start();
+
+            stored.checkIn(ORGANIZER_ID, new CheckInPolicy(Duration.ofMinutes(10), Duration.ofMinutes(15)),
+                    nineOClock);
+            repository.save(stored);
+            flushAndClear();
+
+            var checkedIn = repository.findById(reservation.snapshot().id()).orElseThrow().snapshot();
+            assertThat(checkedIn.status()).isEqualTo(ReservationStatus.CHECKED_IN);
+            assertThat(checkedIn.checkIn()).isEqualTo(new CheckIn(ORGANIZER_ID, nineOClock));
+            assertThat(activeSlots(ROOM_ID)).isEqualTo(4);
+        }
+
+        @Test
+        @DisplayName("are guarded by the database: a cancellation always says who cancelled")
+        void areGuardedByTheDatabase() {
+            var reservation = booked("09:00", "10:00");
+            repository.save(reservation);
+            flushAndClear();
+
+            assertThatThrownBy(() -> jdbc.update("update reservations set status = 'CANCELLED' where id = ?",
+                    reservation.snapshot().id().value().toString()))
+                    .isInstanceOf(DataAccessException.class)
+                    .hasMessageContaining("ck_reservations_cancellation");
         }
     }
 

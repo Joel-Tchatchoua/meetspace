@@ -7,6 +7,7 @@ import com.accenture.meetspace.reservation.domain.vo.RoomAgenda;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface ReservationRepository {
@@ -15,7 +16,7 @@ public interface ReservationRepository {
 
     Optional<Reservation> findById(ReservationId id);
 
-    RoomAgenda roomAgenda(UUID roomId, TimeSlot window);
+    RoomAgenda roomAgenda(UUID roomId, TimeSlot window, Set<ReservationId> excluded);
 
-    OrganizerAgenda agendaOf(UUID userId, TimeSlot window);
+    OrganizerAgenda agendaOf(UUID userId, TimeSlot window, Set<ReservationId> excluded);
 }

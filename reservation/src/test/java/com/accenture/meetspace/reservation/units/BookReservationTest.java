@@ -5,6 +5,8 @@ import com.accenture.meetspace.bootstrap.domain.DomainException;
 import com.accenture.meetspace.reservation.application.usecases.command.book.BookReservationCommand;
 import com.accenture.meetspace.reservation.application.usecases.command.book.BookReservationCommandHandler;
 import com.accenture.meetspace.reservation.application.usecases.command.book.BookReservationResponse;
+import com.accenture.meetspace.reservation.application.usecases.command.shared.AvailabilityLookup;
+import com.accenture.meetspace.reservation.application.usecases.command.shared.InviteeResolver;
 import com.accenture.meetspace.reservation.domain.entities.Attendee;
 import com.accenture.meetspace.reservation.domain.enums.AttendeeResponse;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
@@ -227,7 +229,8 @@ class BookReservationTest {
         private final InMemoryReservationRepository reservationRepository = new InMemoryReservationRepository();
         private final InMemoryDomainEventPublisher eventPublisher = new InMemoryDomainEventPublisher();
         private final BookReservationCommandHandler handler = new BookReservationCommandHandler(roomCatalog,
-                userDirectory, reservationRepository, eventPublisher, POLICY, clock);
+                new InviteeResolver(userDirectory), new AvailabilityLookup(reservationRepository),
+                reservationRepository, eventPublisher, POLICY, clock);
 
         private UUID jsmithId;
         private UUID akumarId;
@@ -411,7 +414,8 @@ class BookReservationTest {
                 var policy = new BookingPolicy(Duration.ofMinutes(30), Duration.ofHours(4),
                         EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), LocalTime.of(8, 0),
                         LocalTime.of(19, 0), 4);
-                var strictHandler = new BookReservationCommandHandler(roomCatalog, userDirectory,
+                var strictHandler = new BookReservationCommandHandler(roomCatalog,
+                        new InviteeResolver(userDirectory), new AvailabilityLookup(reservationRepository),
                         reservationRepository, eventPublisher, policy, clock);
 
                 assertThatThrownBy(() -> strictHandler.handle(command(TUESDAY, "09:00", "09:15", List.of(), 0)))

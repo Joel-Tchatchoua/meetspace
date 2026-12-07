@@ -10,6 +10,7 @@ import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -29,8 +30,8 @@ public final class InMemoryReservationRepository implements ReservationRepositor
     }
 
     @Override
-    public RoomAgenda roomAgenda(UUID roomId, TimeSlot window) {
-        return new RoomAgenda(within(window)
+    public RoomAgenda roomAgenda(UUID roomId, TimeSlot window, Set<ReservationId> excluded) {
+        return new RoomAgenda(within(window, excluded)
                 .filter(reservation -> reservation.bookedRoom().roomId().equals(roomId))
                 .filter(reservation -> reservation.status().occupiesRoom())
                 .map(Reservation.Snapshot::slot)
@@ -38,13 +39,13 @@ public final class InMemoryReservationRepository implements ReservationRepositor
     }
 
     @Override
-    public OrganizerAgenda agendaOf(UUID userId, TimeSlot window) {
-        var meetings = within(window)
+    public OrganizerAgenda agendaOf(UUID userId, TimeSlot window, Set<ReservationId> excluded) {
+        var meetings = within(window, excluded)
                 .filter(reservation -> reservation.status().occupiesRoom())
                 .filter(reservation -> reservation.involves(userId))
                 .map(Reservation.Snapshot::slot)
                 .toList();
-        var organized = (int) within(window)
+        var organized = (int) within(window, excluded)
                 .filter(reservation -> reservation.organizerId().equals(userId))
                 .filter(reservation -> !reservation.status().isCancelled())
                 .count();
@@ -59,7 +60,9 @@ public final class InMemoryReservationRepository implements ReservationRepositor
         return reservations.size();
     }
 
-    private Stream<Reservation.Snapshot> within(TimeSlot window) {
-        return reservations.values().stream().filter(reservation -> reservation.slot().overlaps(window));
+    private Stream<Reservation.Snapshot> within(TimeSlot window, Set<ReservationId> excluded) {
+        return reservations.values().stream()
+                .filter(reservation -> !excluded.contains(reservation.id()))
+                .filter(reservation -> reservation.slot().overlaps(window));
     }
 }

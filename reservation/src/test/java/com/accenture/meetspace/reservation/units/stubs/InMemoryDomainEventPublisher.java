@@ -15,6 +15,10 @@ public final class InMemoryDomainEventPublisher implements DomainEventPublisher 
         published.addAll(events);
     }
 
+    public void clear() {
+        published.clear();
+    }
+
     public List<DomainEvent> published() {
         return List.copyOf(published);
     }

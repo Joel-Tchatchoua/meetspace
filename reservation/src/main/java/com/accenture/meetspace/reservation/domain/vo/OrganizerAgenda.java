@@ -8,6 +8,10 @@ public record OrganizerAgenda(List<TimeSlot> meetings, int organizedReservations
         meetings = List.copyOf(meetings);
     }
 
+    public static OrganizerAgenda empty() {
+        return new OrganizerAgenda(List.of(), 0);
+    }
+
     public boolean isFree(TimeSlot slot) {
         return meetings.stream().noneMatch(slot::overlaps);
     }

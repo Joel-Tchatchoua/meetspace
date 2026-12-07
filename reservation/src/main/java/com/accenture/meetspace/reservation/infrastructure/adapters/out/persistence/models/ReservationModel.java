@@ -68,6 +68,17 @@ public class ReservationModel extends VersionModel {
     @Column(nullable = false, length = 20)
     private ReservationStatus status;
 
+    @Column(length = 36)
+    private String cancelledBy;
+
+    @Column(length = 500)
+    private String cancellationReason;
+
+    @Column(length = 36)
+    private String checkedInBy;
+
+    private Instant checkedInAt;
+
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.ALL, orphanRemoval = true)
     @SQLRestriction("deleted_at IS NULL")
     private List<ReservationAttendeeModel> attendees = new ArrayList<>();

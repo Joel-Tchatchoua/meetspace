@@ -18,6 +18,10 @@ public final class InMemoryRoomCatalog implements RoomCatalog {
         rooms.put(room.roomId(), room);
     }
 
+    public void remove(UUID roomId) {
+        rooms.remove(roomId);
+    }
+
     public void goDown() {
         available = false;
     }

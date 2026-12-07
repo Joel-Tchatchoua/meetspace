@@ -3,24 +3,34 @@ package com.accenture.meetspace.reservation.domain.entities;
 import com.accenture.meetspace.bootstrap.domain.AggregateRoot;
 import com.accenture.meetspace.reservation.domain.enums.AttendeeResponse;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
+import com.accenture.meetspace.reservation.domain.events.ReservationCancelled;
 import com.accenture.meetspace.reservation.domain.events.ReservationCreated;
+import com.accenture.meetspace.reservation.domain.events.ReservationRescheduled;
+import com.accenture.meetspace.reservation.domain.events.ReservationTransferred;
 import com.accenture.meetspace.reservation.domain.exceptions.CapacityExceededException;
+import com.accenture.meetspace.reservation.domain.exceptions.CheckInNotAllowedException;
+import com.accenture.meetspace.reservation.domain.exceptions.CheckInWindowClosedException;
+import com.accenture.meetspace.reservation.domain.exceptions.CheckInWindowNotOpenException;
 import com.accenture.meetspace.reservation.domain.exceptions.DailyQuotaExceededException;
-import com.accenture.meetspace.reservation.domain.exceptions.InvalidDurationException;
-import com.accenture.meetspace.reservation.domain.exceptions.InviteeInactiveException;
-import com.accenture.meetspace.reservation.domain.exceptions.InviteeNotFoundException;
-import com.accenture.meetspace.reservation.domain.exceptions.NonWorkingDayException;
-import com.accenture.meetspace.reservation.domain.exceptions.OrganizerBusyException;
-import com.accenture.meetspace.reservation.domain.exceptions.OrganizerInvitedException;
-import com.accenture.meetspace.reservation.domain.exceptions.OutsideBusinessHoursException;
-import com.accenture.meetspace.reservation.domain.exceptions.RoomNotActiveException;
-import com.accenture.meetspace.reservation.domain.exceptions.RoomSlotTakenException;
-import com.accenture.meetspace.reservation.domain.exceptions.StartInPastException;
+import com.accenture.meetspace.reservation.domain.exceptions.NewOrganizerBusyException;
+import com.accenture.meetspace.reservation.domain.exceptions.NewOrganizerInactiveException;
+import com.accenture.meetspace.reservation.domain.exceptions.NewOrganizerNotFoundException;
+import com.accenture.meetspace.reservation.domain.exceptions.NotInviteeException;
+import com.accenture.meetspace.reservation.domain.exceptions.NotOrganizerException;
+import com.accenture.meetspace.reservation.domain.exceptions.ReservationAlreadyStartedException;
+import com.accenture.meetspace.reservation.domain.exceptions.ReservationEndedException;
+import com.accenture.meetspace.reservation.domain.exceptions.ReservationNotConfirmedException;
+import com.accenture.meetspace.reservation.domain.exceptions.ReservationNotFoundException;
+import com.accenture.meetspace.reservation.domain.exceptions.TransferToSelfException;
 import com.accenture.meetspace.reservation.domain.vo.Availability;
 import com.accenture.meetspace.reservation.domain.vo.BookedRoom;
 import com.accenture.meetspace.reservation.domain.vo.BookingPolicy;
+import com.accenture.meetspace.reservation.domain.vo.Cancellation;
+import com.accenture.meetspace.reservation.domain.vo.CheckIn;
+import com.accenture.meetspace.reservation.domain.vo.CheckInPolicy;
 import com.accenture.meetspace.reservation.domain.vo.Invitee;
 import com.accenture.meetspace.reservation.domain.vo.MeetingDetails;
+import com.accenture.meetspace.reservation.domain.vo.OrganizerAgenda;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
@@ -28,6 +38,7 @@ import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public final class Reservation extends AggregateRoot {
@@ -36,7 +47,7 @@ public final class Reservation extends AggregateRoot {
 
     public record Snapshot(ReservationId id, UUID organizerId, BookedRoom bookedRoom, String title, String description,
                            TimeSlot slot, int externalGuests, ReservationStatus status,
-                           List<Attendee.Snapshot> attendees) {
+                           List<Attendee.Snapshot> attendees, Cancellation cancellation, CheckIn checkIn) {
 
         public int attendeeCount() {
             return ORGANIZER + attendees.size() + externalGuests;
@@ -50,126 +61,204 @@ public final class Reservation extends AggregateRoot {
     }
 
     private final ReservationId id;
-    private final UUID organizerId;
     private final BookedRoom bookedRoom;
-    private final String title;
-    private final String description;
-    private final TimeSlot slot;
-    private final int externalGuests;
-    private final ReservationStatus status;
     private final List<Attendee> attendees;
+    private UUID organizerId;
+    private String title;
+    private String description;
+    private TimeSlot slot;
+    private int externalGuests;
+    private ReservationStatus status;
+    private Cancellation cancellation;
+    private CheckIn checkIn;
 
-    private Reservation(ReservationId id, UUID organizerId, BookedRoom bookedRoom, String title, String description,
-                        TimeSlot slot, int externalGuests, ReservationStatus status, List<Attendee> attendees) {
-        this.id = id;
-        this.organizerId = organizerId;
-        this.bookedRoom = bookedRoom;
-        this.title = title;
-        this.description = description;
-        this.slot = slot;
-        this.externalGuests = externalGuests;
-        this.status = status;
+    private Reservation(Snapshot snapshot, List<Attendee> attendees) {
+        this.id = snapshot.id();
+        this.bookedRoom = snapshot.bookedRoom();
         this.attendees = new ArrayList<>(attendees);
+        this.organizerId = snapshot.organizerId();
+        this.title = snapshot.title();
+        this.description = snapshot.description();
+        this.slot = snapshot.slot();
+        this.externalGuests = snapshot.externalGuests();
+        this.status = snapshot.status();
+        this.cancellation = snapshot.cancellation();
+        this.checkIn = snapshot.checkIn();
     }
 
     public static Reservation book(ReservationId id, UUID organizerId, RoomDetails room, MeetingDetails meeting,
                                    List<Invitee> invitees, Availability availability, BookingPolicy policy,
                                    Instant now) {
         var slot = TimeSlot.of(meeting.date(), meeting.startTime(), meeting.endTime(), room.timeZone());
-        ensureStartsInFuture(slot, now);
-        ensureDurationIsAllowed(slot, policy);
-        ensureIsOnAWorkingDay(meeting, policy);
-        ensureIsWithinBusinessHours(meeting, policy);
-        ensureRoomIsActive(room);
-        ensureRoomCanHost(room, ORGANIZER + invitees.size() + meeting.externalGuests());
-        ensureInviteesAreValid(invitees, organizerId);
-        ensureRoomIsFree(room, availability, slot);
-        ensureOrganizerIsFree(organizerId, availability, slot);
-        ensureOrganizerIsWithinDailyQuota(availability, policy);
+        BookingRules.enforce(slot, meeting, room, organizerId, invitees, availability, policy, now);
 
-        var reservation = new Reservation(id, organizerId, room.asBooked(), meeting.title(), meeting.description(),
-                slot, meeting.externalGuests(), ReservationStatus.CONFIRMED, invitees.stream()
-                .map(invitee -> Attendee.invite(invitee.userId()))
-                .toList());
+        var reservation = new Reservation(new Snapshot(id, organizerId, room.asBooked(), meeting.title(),
+                meeting.description(), slot, meeting.externalGuests(), ReservationStatus.CONFIRMED, List.of(), null,
+                null), invitees.stream().map(invitee -> Attendee.invite(invitee.userId())).toList());
         reservation.record(new ReservationCreated(UUID.randomUUID(), now, id.value(), organizerId, room.roomId(),
                 slot.start(), slot.end()));
         return reservation;
     }
 
     public static Reservation restore(Snapshot snapshot) {
-        return new Reservation(snapshot.id(), snapshot.organizerId(), snapshot.bookedRoom(), snapshot.title(),
-                snapshot.description(), snapshot.slot(), snapshot.externalGuests(), snapshot.status(),
-                snapshot.attendees().stream().map(Attendee::restore).toList());
+        return new Reservation(snapshot, snapshot.attendees().stream().map(Attendee::restore).toList());
     }
 
     public Snapshot snapshot() {
         return new Snapshot(id, organizerId, bookedRoom, title, description, slot, externalGuests, status,
-                attendees.stream().map(Attendee::snapshot).toList());
+                attendees.stream().map(Attendee::snapshot).toList(), cancellation, checkIn);
     }
 
-    private static void ensureStartsInFuture(TimeSlot slot, Instant now) {
-        if (!slot.startsAfter(now)) {
-            throw new StartInPastException(slot.start());
+    public void ensureCanBeRescheduledBy(UUID userId, Instant now) {
+        ensureIsVisibleTo(userId);
+        ensureIsOrganizedBy(userId);
+        ensureIsConfirmed();
+        ensureHasNotStarted(now);
+    }
+
+    public void reschedule(UUID userId, RoomDetails room, MeetingDetails meeting, List<Invitee> invitees,
+                           Availability availability, BookingPolicy policy, Instant now) {
+        ensureCanBeRescheduledBy(userId, now);
+        var newSlot = TimeSlot.of(meeting.date(), meeting.startTime(), meeting.endTime(), bookedRoom.siteTimeZone());
+        BookingRules.enforce(newSlot, meeting, room, organizerId, invitees, availability, policy, now);
+
+        var slotChanged = !newSlot.equals(slot);
+        title = meeting.title();
+        description = meeting.description();
+        externalGuests = meeting.externalGuests();
+        slot = newSlot;
+        replaceInvitees(invitees, slotChanged);
+        if (slotChanged) {
+            record(new ReservationRescheduled(UUID.randomUUID(), now, id.value(), bookedRoom.roomId(), slot.start(),
+                    slot.end()));
         }
     }
 
-    private static void ensureDurationIsAllowed(TimeSlot slot, BookingPolicy policy) {
-        if (!policy.allowsDuration(slot.duration())) {
-            throw new InvalidDurationException(slot.duration(), policy.minDuration(), policy.maxDuration());
-        }
+    public void cancelByOrganizer(UUID userId, String reason, Instant now) {
+        ensureIsVisibleTo(userId);
+        ensureIsOrganizedBy(userId);
+        cancel(userId, reason, now);
     }
 
-    private static void ensureIsOnAWorkingDay(MeetingDetails meeting, BookingPolicy policy) {
-        if (!policy.isWorkingDay(meeting.date().getDayOfWeek())) {
-            throw new NonWorkingDayException(meeting.date().getDayOfWeek());
-        }
+    public void cancelByAdministrator(UUID administratorId, String reason, Instant now) {
+        cancel(administratorId, reason, now);
     }
 
-    private static void ensureIsWithinBusinessHours(MeetingDetails meeting, BookingPolicy policy) {
-        if (!policy.isWithinBusinessHours(meeting.startTime(), meeting.endTime())) {
-            throw new OutsideBusinessHoursException(policy.opensAt(), policy.closesAt());
-        }
+    public void ensureCanBeTransferredBy(UUID userId) {
+        ensureIsVisibleTo(userId);
+        ensureIsConfirmed();
+        ensureIsOrganizedBy(userId);
     }
 
-    private static void ensureRoomIsActive(RoomDetails room) {
-        if (!room.active()) {
-            throw new RoomNotActiveException(room.roomId());
+    public void transferTo(UUID userId, Invitee newOrganizer, OrganizerAgenda newOrganizerAgenda, RoomDetails room,
+                           BookingPolicy policy, Instant now) {
+        ensureCanBeTransferredBy(userId);
+        if (newOrganizer.is(userId)) {
+            throw new TransferToSelfException();
         }
-    }
-
-    private static void ensureRoomCanHost(RoomDetails room, int attendees) {
-        if (!room.canHost(attendees)) {
-            throw new CapacityExceededException(attendees, room.capacity());
+        if (!newOrganizer.exists()) {
+            throw new NewOrganizerNotFoundException(newOrganizer.username());
         }
-    }
-
-    private static void ensureInviteesAreValid(List<Invitee> invitees, UUID organizerId) {
-        invitees.stream().filter(invitee -> !invitee.exists()).findFirst().ifPresent(invitee -> {
-            throw new InviteeNotFoundException(invitee.username());
-        });
-        invitees.stream().filter(invitee -> !invitee.active()).findFirst().ifPresent(invitee -> {
-            throw new InviteeInactiveException(invitee.username());
-        });
-        if (invitees.stream().anyMatch(invitee -> invitee.is(organizerId))) {
-            throw new OrganizerInvitedException();
+        if (!newOrganizer.active()) {
+            throw new NewOrganizerInactiveException(newOrganizer.username());
         }
-    }
-
-    private static void ensureRoomIsFree(RoomDetails room, Availability availability, TimeSlot slot) {
-        if (!availability.room().isFree(slot)) {
-            throw new RoomSlotTakenException(room.roomId());
+        if (!newOrganizerAgenda.isFree(slot)) {
+            throw new NewOrganizerBusyException(newOrganizer.username());
         }
-    }
-
-    private static void ensureOrganizerIsFree(UUID organizerId, Availability availability, TimeSlot slot) {
-        if (!availability.organizer().isFree(slot)) {
-            throw new OrganizerBusyException(organizerId);
-        }
-    }
-
-    private static void ensureOrganizerIsWithinDailyQuota(Availability availability, BookingPolicy policy) {
-        if (!availability.organizer().canOrganizeAnother(policy.dailyQuota())) {
+        if (!newOrganizerAgenda.canOrganizeAnother(policy.dailyQuota())) {
             throw new DailyQuotaExceededException(policy.dailyQuota());
+        }
+        var attendeesAfterTransfer = attendeeOf(newOrganizer.userId()).isPresent()
+                ? attendeeCount()
+                : attendeeCount() + 1;
+        if (!room.canHost(attendeesAfterTransfer)) {
+            throw new CapacityExceededException(attendeesAfterTransfer, room.capacity());
+        }
+
+        var previousOrganizerId = organizerId;
+        attendees.removeIf(attendee -> attendee.is(newOrganizer.userId()));
+        attendees.add(Attendee.alreadyAccepted(previousOrganizerId));
+        organizerId = newOrganizer.userId();
+        record(new ReservationTransferred(UUID.randomUUID(), now, id.value(), bookedRoom.roomId(), slot.start(),
+                slot.end(), previousOrganizerId, organizerId));
+    }
+
+    public void checkIn(UUID userId, CheckInPolicy policy, Instant now) {
+        ensureIsVisibleTo(userId);
+        if (!organizerId.equals(userId) && attendeeOf(userId).filter(Attendee::hasAccepted).isEmpty()) {
+            throw new CheckInNotAllowedException(userId);
+        }
+        ensureIsConfirmed();
+        if (now.isBefore(policy.opensAt(slot))) {
+            throw new CheckInWindowNotOpenException(policy.opensAt(slot));
+        }
+        if (now.isAfter(policy.closesAt(slot))) {
+            throw new CheckInWindowClosedException(policy.closesAt(slot));
+        }
+        status = ReservationStatus.CHECKED_IN;
+        checkIn = new CheckIn(userId, now);
+    }
+
+    public void respond(UUID userId, AttendeeResponse response, Instant now) {
+        ensureIsVisibleTo(userId);
+        var attendee = attendeeOf(userId).orElseThrow(() -> new NotInviteeException(userId));
+        ensureIsConfirmed();
+        if (!now.isBefore(slot.end())) {
+            throw new ReservationEndedException(slot.end());
+        }
+        attendee.respond(response);
+    }
+
+    private void cancel(UUID cancelledBy, String reason, Instant now) {
+        ensureIsConfirmed();
+        status = ReservationStatus.CANCELLED;
+        cancellation = new Cancellation(cancelledBy, reason);
+        record(new ReservationCancelled(UUID.randomUUID(), now, id.value(), bookedRoom.roomId(), slot.start(),
+                slot.end(), cancelledBy));
+    }
+
+    private void replaceInvitees(List<Invitee> invitees, boolean slotChanged) {
+        var kept = new ArrayList<Attendee>();
+        for (var invitee : invitees) {
+            var attendee = attendeeOf(invitee.userId()).orElseGet(() -> Attendee.invite(invitee.userId()));
+            if (slotChanged) {
+                attendee.inviteAgain();
+            }
+            kept.add(attendee);
+        }
+        attendees.clear();
+        attendees.addAll(kept);
+    }
+
+    private Optional<Attendee> attendeeOf(UUID userId) {
+        return attendees.stream().filter(attendee -> attendee.is(userId)).findFirst();
+    }
+
+    private int attendeeCount() {
+        return ORGANIZER + attendees.size() + externalGuests;
+    }
+
+    private void ensureIsVisibleTo(UUID userId) {
+        if (!organizerId.equals(userId) && attendeeOf(userId).isEmpty()) {
+            throw new ReservationNotFoundException(id);
+        }
+    }
+
+    private void ensureIsOrganizedBy(UUID userId) {
+        if (!organizerId.equals(userId)) {
+            throw new NotOrganizerException(userId);
+        }
+    }
+
+    private void ensureIsConfirmed() {
+        if (status != ReservationStatus.CONFIRMED) {
+            throw new ReservationNotConfirmedException(status);
+        }
+    }
+
+    private void ensureHasNotStarted(Instant now) {
+        if (!slot.startsAfter(now)) {
+            throw new ReservationAlreadyStartedException(slot.start());
         }
     }
 }

@@ -6,7 +6,10 @@ import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxC
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.outbox.OutboxDomainEventPublisher;
 import com.accenture.meetspace.bootstrap.test.integration.JpaIntegrationTest;
 import com.accenture.meetspace.reservation.domain.entities.Reservation;
+import com.accenture.meetspace.reservation.domain.events.ReservationCancelled;
 import com.accenture.meetspace.reservation.domain.events.ReservationCreated;
+import com.accenture.meetspace.reservation.domain.events.ReservationRescheduled;
+import com.accenture.meetspace.reservation.domain.events.ReservationTransferred;
 import com.accenture.meetspace.reservation.domain.vo.Availability;
 import com.accenture.meetspace.reservation.domain.vo.BookingPolicy;
 import com.accenture.meetspace.reservation.domain.vo.MeetingDetails;
@@ -14,7 +17,10 @@ import com.accenture.meetspace.reservation.domain.vo.OrganizerAgenda;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.domain.vo.RoomAgenda;
 import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
+import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationCancelledTranslator;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationCreatedTranslator;
+import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationRescheduledTranslator;
+import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationTransferredTranslator;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.persistence.mappers.ReservationModelMapper;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.persistence.repositories.JpaReservationRepository;
 import jakarta.persistence.EntityManager;
@@ -50,7 +56,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @JpaIntegrationTest
 @ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Import({OutboxConfiguration.class, JpaOutboxEventStore.class, OutboxDomainEventPublisher.class,
-        ReservationCreatedTranslator.class, JpaReservationRepository.class, ReservationModelMapper.class})
+        ReservationCreatedTranslator.class, ReservationRescheduledTranslator.class,
+        ReservationCancelledTranslator.class, ReservationTransferredTranslator.class, JpaReservationRepository.class,
+        ReservationModelMapper.class})
 @DisplayName("OutboxDomainEventPublisher")
 class OutboxDomainEventPublisherTest {
 
@@ -119,6 +127,31 @@ class OutboxDomainEventPublisherTest {
         assertThat(jsonMapper.readValue((String) row.get("payload"), ReservationCreatedTranslator.Payload.class))
                 .isEqualTo(new ReservationCreatedTranslator.Payload(event.reservationId(), event.organizerId(),
                         event.roomId(), event.start(), event.end()));
+    }
+
+    @Test
+    @DisplayName("records every reservation event under its own type, in the order they occurred")
+    void recordsEveryReservationEvent() {
+        var reservationId = UUID.randomUUID();
+        var roomId = UUID.randomUUID();
+        var start = MONDAY_10_AM.plusSeconds(86_400);
+        var end = start.plusSeconds(3_600);
+
+        publisher.publish(List.of(
+                new ReservationCreated(UUID.randomUUID(), MONDAY_10_AM, reservationId, UUID.randomUUID(), roomId,
+                        start, end),
+                new ReservationRescheduled(UUID.randomUUID(), MONDAY_10_AM.plusSeconds(1), reservationId, roomId,
+                        start.plusSeconds(1_800), end.plusSeconds(1_800)),
+                new ReservationTransferred(UUID.randomUUID(), MONDAY_10_AM.plusSeconds(2), reservationId, roomId,
+                        start.plusSeconds(1_800), end.plusSeconds(1_800), UUID.randomUUID(), UUID.randomUUID()),
+                new ReservationCancelled(UUID.randomUUID(), MONDAY_10_AM.plusSeconds(3), reservationId, roomId,
+                        start.plusSeconds(1_800), end.plusSeconds(1_800), UUID.randomUUID())));
+        entityManager.flush();
+
+        assertThat(jdbc.queryForList("select event_type from outbox_events where entity_id = ? order by sequence",
+                String.class, reservationId.toString()))
+                .containsExactly("reservation.created", "reservation.rescheduled", "reservation.transferred",
+                        "reservation.cancelled");
     }
 
     @Test

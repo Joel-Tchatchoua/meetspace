@@ -24,8 +24,31 @@ public final class Attendee {
         return new Attendee(AttendeeId.generate(), userId, AttendeeResponse.INVITED);
     }
 
+    static Attendee alreadyAccepted(UUID userId) {
+        return new Attendee(AttendeeId.generate(), userId, AttendeeResponse.ACCEPTED);
+    }
+
     static Attendee restore(Snapshot snapshot) {
         return new Attendee(snapshot.id(), snapshot.userId(), snapshot.response());
+    }
+
+    boolean is(UUID otherUserId) {
+        return userId.equals(otherUserId);
+    }
+
+    boolean hasAccepted() {
+        return response == AttendeeResponse.ACCEPTED;
+    }
+
+    void respond(AttendeeResponse answer) {
+        if (answer == AttendeeResponse.INVITED) {
+            throw new IllegalArgumentException("An invitation is answered by accepting or declining it");
+        }
+        response = answer;
+    }
+
+    void inviteAgain() {
+        response = AttendeeResponse.INVITED;
     }
 
     Snapshot snapshot() {
