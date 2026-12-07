@@ -2,14 +2,18 @@ package com.accenture.meetspace.reservation.application.port.out.repository;
 
 import com.accenture.meetspace.reservation.domain.entities.Reservation;
 import com.accenture.meetspace.reservation.domain.vo.OrganizerAgenda;
+import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.domain.vo.RoomAgenda;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ReservationRepository {
 
     void save(Reservation reservation);
+
+    Optional<Reservation> findById(ReservationId id);
 
     RoomAgenda roomAgenda(UUID roomId, TimeSlot window);
 

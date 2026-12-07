@@ -8,7 +8,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 public record TimeSlot(Instant start, Instant end) {
 
@@ -40,6 +42,11 @@ public record TimeSlot(Instant start, Instant end) {
 
     public boolean startsAfter(Instant instant) {
         return start.isAfter(instant);
+    }
+
+    public List<Instant> quarterHours() {
+        var step = Duration.ofMinutes(GRANULARITY_IN_MINUTES);
+        return Stream.iterate(start, instant -> instant.isBefore(end), instant -> instant.plus(step)).toList();
     }
 
     public LocalDateTime localStart(ZoneId zone) {

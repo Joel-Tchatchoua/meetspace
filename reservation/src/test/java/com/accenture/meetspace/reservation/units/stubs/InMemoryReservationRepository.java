@@ -24,6 +24,11 @@ public final class InMemoryReservationRepository implements ReservationRepositor
     }
 
     @Override
+    public Optional<Reservation> findById(ReservationId id) {
+        return stored(id).map(Reservation::restore);
+    }
+
+    @Override
     public RoomAgenda roomAgenda(UUID roomId, TimeSlot window) {
         return new RoomAgenda(within(window)
                 .filter(reservation -> reservation.room().roomId().equals(roomId))

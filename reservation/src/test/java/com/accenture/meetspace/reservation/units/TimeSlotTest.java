@@ -108,6 +108,16 @@ class TimeSlotTest {
         }
 
         @Test
+        @DisplayName("the start of each quarter hour it covers")
+        void theStartOfEachQuarterHourItCovers() {
+            assertThat(slot("09:00", "10:00").quarterHours()).containsExactly(
+                    Instant.parse("2026-11-03T05:00:00Z"),
+                    Instant.parse("2026-11-03T05:15:00Z"),
+                    Instant.parse("2026-11-03T05:30:00Z"),
+                    Instant.parse("2026-11-03T05:45:00Z"));
+        }
+
+        @Test
         @DisplayName("its local start and end in a time zone")
         void itsLocalStartAndEnd() {
             var slot = slot("09:00", "10:30");
