@@ -4,11 +4,14 @@ import com.accenture.meetspace.bootstrap.domain.AggregateRoot;
 import com.accenture.meetspace.reservation.domain.enums.AttendeeResponse;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import com.accenture.meetspace.reservation.domain.events.ReservationCancelled;
+import com.accenture.meetspace.reservation.domain.events.ReservationCompleted;
 import com.accenture.meetspace.reservation.domain.events.ReservationCreated;
+import com.accenture.meetspace.reservation.domain.events.ReservationReleased;
 import com.accenture.meetspace.reservation.domain.events.ReservationRescheduled;
 import com.accenture.meetspace.reservation.domain.events.ReservationTransferred;
 import com.accenture.meetspace.reservation.domain.exceptions.CapacityExceededException;
 import com.accenture.meetspace.reservation.domain.exceptions.CheckInNotAllowedException;
+import com.accenture.meetspace.reservation.domain.exceptions.CheckInStillOpenException;
 import com.accenture.meetspace.reservation.domain.exceptions.CheckInWindowClosedException;
 import com.accenture.meetspace.reservation.domain.exceptions.CheckInWindowNotOpenException;
 import com.accenture.meetspace.reservation.domain.exceptions.DailyQuotaExceededException;
@@ -19,7 +22,9 @@ import com.accenture.meetspace.reservation.domain.exceptions.NotInviteeException
 import com.accenture.meetspace.reservation.domain.exceptions.NotOrganizerException;
 import com.accenture.meetspace.reservation.domain.exceptions.ReservationAlreadyStartedException;
 import com.accenture.meetspace.reservation.domain.exceptions.ReservationEndedException;
+import com.accenture.meetspace.reservation.domain.exceptions.ReservationNotCheckedInException;
 import com.accenture.meetspace.reservation.domain.exceptions.ReservationNotConfirmedException;
+import com.accenture.meetspace.reservation.domain.exceptions.ReservationNotEndedException;
 import com.accenture.meetspace.reservation.domain.exceptions.ReservationNotFoundException;
 import com.accenture.meetspace.reservation.domain.exceptions.TransferToSelfException;
 import com.accenture.meetspace.reservation.domain.vo.Availability;
@@ -207,6 +212,28 @@ public final class Reservation extends AggregateRoot {
             throw new ReservationEndedException(slot.end());
         }
         attendee.respond(response);
+    }
+
+    public void releaseAsNoShow(CheckInPolicy policy, Instant now) {
+        ensureIsConfirmed();
+        if (!now.isAfter(policy.closesAt(slot))) {
+            throw new CheckInStillOpenException(policy.closesAt(slot));
+        }
+        status = ReservationStatus.NO_SHOW;
+        record(new ReservationReleased(UUID.randomUUID(), now, id.value(), bookedRoom.roomId(), slot.start(),
+                slot.end()));
+    }
+
+    public void complete(Instant now) {
+        if (status != ReservationStatus.CHECKED_IN) {
+            throw new ReservationNotCheckedInException(status);
+        }
+        if (now.isBefore(slot.end())) {
+            throw new ReservationNotEndedException(slot.end());
+        }
+        status = ReservationStatus.COMPLETED;
+        record(new ReservationCompleted(UUID.randomUUID(), now, id.value(), bookedRoom.roomId(), slot.start(),
+                slot.end()));
     }
 
     private void cancel(UUID cancelledBy, String reason, Instant now) {

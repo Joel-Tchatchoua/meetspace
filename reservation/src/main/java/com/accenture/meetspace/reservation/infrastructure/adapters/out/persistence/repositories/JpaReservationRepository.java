@@ -12,8 +12,10 @@ import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.persistence.mappers.ReservationModelMapper;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.persistence.models.ReservationModel;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -74,6 +76,21 @@ public class JpaReservationRepository implements ReservationRepository {
         var organized = jpaRepository.countOrganizedBy(userId.toString(), idsOf(excluded),
                 ReservationStatus.CANCELLED, window.start(), window.end());
         return new OrganizerAgenda(slotsOf(meetings), organized);
+    }
+
+    @Override
+    public List<ReservationId> confirmedStartedBefore(Instant threshold, int limit) {
+        return reservationIds(jpaRepository.findIdsStartedBefore(ReservationStatus.CONFIRMED, threshold,
+                Limit.of(limit)));
+    }
+
+    @Override
+    public List<ReservationId> checkedInEndedBy(Instant now, int limit) {
+        return reservationIds(jpaRepository.findIdsEndedBy(ReservationStatus.CHECKED_IN, now, Limit.of(limit)));
+    }
+
+    private static List<ReservationId> reservationIds(List<String> ids) {
+        return ids.stream().map(id -> ReservationId.of(UUID.fromString(id))).toList();
     }
 
     private static Set<String> idsOf(Set<ReservationId> reservations) {

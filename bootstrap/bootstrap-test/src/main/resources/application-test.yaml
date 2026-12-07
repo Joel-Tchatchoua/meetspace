@@ -15,3 +15,6 @@ meetspace:
   outbox:
     relay:
       enabled: false
+  reservation:
+    jobs:
+      enabled: false

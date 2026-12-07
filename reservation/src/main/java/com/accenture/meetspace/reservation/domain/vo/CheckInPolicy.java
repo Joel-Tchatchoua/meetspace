@@ -21,4 +21,8 @@ public record CheckInPolicy(Duration opensBeforeStart, Duration closesAfterStart
     public Instant closesAt(TimeSlot slot) {
         return slot.start().plus(closesAfterStart);
     }
+
+    public Instant closedForMeetingsStartedBefore(Instant now) {
+        return now.minus(closesAfterStart);
+    }
 }

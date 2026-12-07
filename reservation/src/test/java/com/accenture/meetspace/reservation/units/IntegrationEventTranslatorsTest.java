@@ -2,11 +2,15 @@ package com.accenture.meetspace.reservation.units;
 
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.IntegrationEvent;
 import com.accenture.meetspace.reservation.domain.events.ReservationCancelled;
+import com.accenture.meetspace.reservation.domain.events.ReservationCompleted;
 import com.accenture.meetspace.reservation.domain.events.ReservationCreated;
+import com.accenture.meetspace.reservation.domain.events.ReservationReleased;
 import com.accenture.meetspace.reservation.domain.events.ReservationRescheduled;
 import com.accenture.meetspace.reservation.domain.events.ReservationTransferred;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationCancelledTranslator;
+import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationCompletedTranslator;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationCreatedTranslator;
+import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationReleasedTranslator;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationRescheduledTranslator;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.messaging.ReservationTransferredTranslator;
 import org.junit.jupiter.api.DisplayName;
@@ -94,5 +98,33 @@ class IntegrationEventTranslatorsTest {
         assertEnvelope(event, "reservation.transferred");
         assertThat(event.payload()).isEqualTo(new ReservationTransferredTranslator.Payload(RESERVATION_ID, ROOM_ID,
                 START, END, previous, next));
+    }
+
+    @Test
+    @DisplayName("translate a released reservation into reservation.released v1")
+    void translateAReleasedReservation() {
+        var translator = new ReservationReleasedTranslator();
+
+        var event = translator.translate(new ReservationReleased(EVENT_ID, OCCURRED_ON, RESERVATION_ID, ROOM_ID,
+                START, END));
+
+        assertThat(translator.translates()).isEqualTo(ReservationReleased.class);
+        assertEnvelope(event, "reservation.released");
+        assertThat(event.payload()).isEqualTo(new ReservationReleasedTranslator.Payload(RESERVATION_ID, ROOM_ID,
+                START, END));
+    }
+
+    @Test
+    @DisplayName("translate a completed reservation into reservation.completed v1")
+    void translateACompletedReservation() {
+        var translator = new ReservationCompletedTranslator();
+
+        var event = translator.translate(new ReservationCompleted(EVENT_ID, OCCURRED_ON, RESERVATION_ID, ROOM_ID,
+                START, END));
+
+        assertThat(translator.translates()).isEqualTo(ReservationCompleted.class);
+        assertEnvelope(event, "reservation.completed");
+        assertThat(event.payload()).isEqualTo(new ReservationCompletedTranslator.Payload(RESERVATION_ID, ROOM_ID,
+                START, END));
     }
 }

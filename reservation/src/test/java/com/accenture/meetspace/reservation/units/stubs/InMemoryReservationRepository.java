@@ -2,12 +2,16 @@ package com.accenture.meetspace.reservation.units.stubs;
 
 import com.accenture.meetspace.reservation.application.port.out.repository.ReservationRepository;
 import com.accenture.meetspace.reservation.domain.entities.Reservation;
+import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import com.accenture.meetspace.reservation.domain.vo.OrganizerAgenda;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.domain.vo.RoomAgenda;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -50,6 +54,28 @@ public final class InMemoryReservationRepository implements ReservationRepositor
                 .filter(reservation -> !reservation.status().isCancelled())
                 .count();
         return new OrganizerAgenda(meetings, organized);
+    }
+
+    @Override
+    public List<ReservationId> confirmedStartedBefore(Instant threshold, int limit) {
+        return reservations.values().stream()
+                .filter(reservation -> reservation.status() == ReservationStatus.CONFIRMED)
+                .filter(reservation -> reservation.slot().start().isBefore(threshold))
+                .sorted(Comparator.comparing(reservation -> reservation.slot().start()))
+                .limit(limit)
+                .map(Reservation.Snapshot::id)
+                .toList();
+    }
+
+    @Override
+    public List<ReservationId> checkedInEndedBy(Instant now, int limit) {
+        return reservations.values().stream()
+                .filter(reservation -> reservation.status() == ReservationStatus.CHECKED_IN)
+                .filter(reservation -> !reservation.slot().end().isAfter(now))
+                .sorted(Comparator.comparing(reservation -> reservation.slot().end()))
+                .limit(limit)
+                .map(Reservation.Snapshot::id)
+                .toList();
     }
 
     public Optional<Reservation.Snapshot> stored(ReservationId id) {

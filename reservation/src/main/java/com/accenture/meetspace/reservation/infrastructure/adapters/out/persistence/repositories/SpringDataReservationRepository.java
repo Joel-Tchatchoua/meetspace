@@ -4,6 +4,7 @@ import com.accenture.meetspace.reservation.domain.enums.AttendeeResponse;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import com.accenture.meetspace.reservation.infrastructure.adapters.out.persistence.models.ReservationModel;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -59,4 +60,21 @@ public interface SpringDataReservationRepository extends JpaRepository<Reservati
     int countOrganizedBy(@Param("organizerId") String organizerId,
                          @Param("excluded") Collection<String> excluded, @Param("cancelled") ReservationStatus cancelled,
                          @Param("from") Instant from, @Param("until") Instant until);
+
+    @Query("""
+            select r.id from ReservationModel r
+             where r.status = :status
+               and r.startAt < :threshold
+             order by r.startAt, r.id
+            """)
+    List<String> findIdsStartedBefore(@Param("status") ReservationStatus status,
+                                      @Param("threshold") Instant threshold, Limit limit);
+
+    @Query("""
+            select r.id from ReservationModel r
+             where r.status = :status
+               and r.endAt <= :now
+             order by r.endAt, r.id
+            """)
+    List<String> findIdsEndedBy(@Param("status") ReservationStatus status, @Param("now") Instant now, Limit limit);
 }

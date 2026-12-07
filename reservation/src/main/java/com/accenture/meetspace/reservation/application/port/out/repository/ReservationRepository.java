@@ -6,6 +6,8 @@ import com.accenture.meetspace.reservation.domain.vo.ReservationId;
 import com.accenture.meetspace.reservation.domain.vo.RoomAgenda;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -19,4 +21,8 @@ public interface ReservationRepository {
     RoomAgenda roomAgenda(UUID roomId, TimeSlot window, Set<ReservationId> excluded);
 
     OrganizerAgenda agendaOf(UUID userId, TimeSlot window, Set<ReservationId> excluded);
+
+    List<ReservationId> confirmedStartedBefore(Instant threshold, int limit);
+
+    List<ReservationId> checkedInEndedBy(Instant now, int limit);
 }
