@@ -1,5 +1,7 @@
 package com.accenture.meetspace.room.infrastructure.config;
 
+import com.accenture.meetspace.bootstrap.application.command.CommandHandlerRegistration;
+import com.accenture.meetspace.room.application.port.out.repository.RoomBookingRepository;
 import com.accenture.meetspace.room.application.port.out.repository.SiteRepository;
 import com.accenture.meetspace.room.application.usecases.command.changestatus.ChangeRoomStatusCommand;
 import com.accenture.meetspace.room.application.usecases.command.changestatus.ChangeRoomStatusCommandHandler;
@@ -16,13 +18,15 @@ import com.accenture.meetspace.room.application.usecases.command.delete.DeleteRo
 import com.accenture.meetspace.room.application.usecases.command.delete.DeleteSiteCommand;
 import com.accenture.meetspace.room.application.usecases.command.delete.DeleteSiteCommandHandler;
 import com.accenture.meetspace.room.application.usecases.command.delete.DeleteSiteResponse;
+import com.accenture.meetspace.room.application.usecases.command.schedule.ApplyReservationChangeCommand;
+import com.accenture.meetspace.room.application.usecases.command.schedule.ApplyReservationChangeCommandHandler;
+import com.accenture.meetspace.room.application.usecases.command.schedule.ApplyReservationChangeResponse;
 import com.accenture.meetspace.room.application.usecases.command.update.UpdateRoomCommand;
 import com.accenture.meetspace.room.application.usecases.command.update.UpdateRoomCommandHandler;
 import com.accenture.meetspace.room.application.usecases.command.update.UpdateRoomResponse;
 import com.accenture.meetspace.room.application.usecases.command.update.UpdateSiteCommand;
 import com.accenture.meetspace.room.application.usecases.command.update.UpdateSiteCommandHandler;
 import com.accenture.meetspace.room.application.usecases.command.update.UpdateSiteResponse;
-import com.accenture.meetspace.bootstrap.application.command.CommandHandlerRegistration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -64,5 +68,12 @@ public class RoomCommandHandlersConfiguration {
     @Bean
     CommandHandlerRegistration<DeleteRoomCommand, DeleteRoomResponse> deleteRoom(SiteRepository siteRepository) {
         return new CommandHandlerRegistration<>(DeleteRoomCommand.class, new DeleteRoomCommandHandler(siteRepository));
+    }
+
+    @Bean
+    CommandHandlerRegistration<ApplyReservationChangeCommand, ApplyReservationChangeResponse> applyReservationChange(
+            RoomBookingRepository bookingRepository) {
+        return new CommandHandlerRegistration<>(ApplyReservationChangeCommand.class,
+                new ApplyReservationChangeCommandHandler(bookingRepository));
     }
 }
