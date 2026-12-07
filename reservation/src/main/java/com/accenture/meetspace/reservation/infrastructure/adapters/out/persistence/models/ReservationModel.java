@@ -33,20 +33,20 @@ public class ReservationModel extends VersionModel {
     @Column(nullable = false, length = 36)
     private String roomId;
 
-    @Column(nullable = false, length = 50)
-    private String roomCode;
-
-    @Column(nullable = false, length = 100)
-    private String roomName;
-
     @Column(nullable = false, length = 36)
     private String siteId;
 
+    @Column(nullable = false, length = 50)
+    private String bookedRoomCode;
+
     @Column(nullable = false, length = 100)
-    private String siteName;
+    private String bookedRoomName;
+
+    @Column(nullable = false, length = 100)
+    private String bookedSiteName;
 
     @Column(nullable = false, length = 64)
-    private String siteTimeZone;
+    private String bookedSiteTimeZone;
 
     @Column(nullable = false, length = 200)
     private String title;
@@ -68,14 +68,11 @@ public class ReservationModel extends VersionModel {
     @Column(nullable = false, length = 20)
     private ReservationStatus status;
 
-    @Column(length = 500)
-    private String cancelReason;
-
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.ALL, orphanRemoval = true)
     @SQLRestriction("deleted_at IS NULL")
     private List<ReservationAttendeeModel> attendees = new ArrayList<>();
 
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.ALL, orphanRemoval = true)
     @SQLRestriction("deleted_at IS NULL")
-    private List<ReservationSlotModel> slots = new ArrayList<>();
+    private List<RoomOccupancyModel> occupancy = new ArrayList<>();
 }

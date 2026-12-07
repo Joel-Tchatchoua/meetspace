@@ -9,9 +9,9 @@ import com.accenture.meetspace.reservation.domain.entities.Attendee;
 import com.accenture.meetspace.reservation.domain.enums.AttendeeResponse;
 import com.accenture.meetspace.reservation.domain.enums.ReservationStatus;
 import com.accenture.meetspace.reservation.domain.events.ReservationCreated;
+import com.accenture.meetspace.reservation.domain.vo.BookedRoom;
 import com.accenture.meetspace.reservation.domain.vo.BookingPolicy;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
-import com.accenture.meetspace.reservation.domain.vo.RoomCopy;
 import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 import com.accenture.meetspace.reservation.units.stubs.InMemoryDomainEventPublisher;
@@ -265,8 +265,8 @@ class BookReservationTest {
             }
 
             @Test
-            @DisplayName("saving a confirmed reservation with a copy of the room")
-            void savingAConfirmedReservationWithACopyOfTheRoom() {
+            @DisplayName("saving a confirmed reservation with the room as booked")
+            void savingAConfirmedReservationWithTheRoomAsBooked() {
                 var command = command(TUESDAY, "09:00", "10:00", List.of(), 0);
 
                 handler.handle(command);
@@ -276,8 +276,8 @@ class BookReservationTest {
                 assertThat(reservation.title()).isEqualTo("Sprint planning");
                 assertThat(reservation.description()).isEqualTo("Sprint 42");
                 assertThat(reservation.status()).isEqualTo(ReservationStatus.CONFIRMED);
-                assertThat(reservation.room())
-                        .isEqualTo(new RoomCopy(ROOM_ID, "R101", "Dodo", SITE_ID, "Ebène", MAURITIUS));
+                assertThat(reservation.bookedRoom())
+                        .isEqualTo(new BookedRoom(ROOM_ID, SITE_ID, "R101", "Dodo", "Ebène", MAURITIUS));
                 assertThat(reservation.slot()).isEqualTo(new TimeSlot(
                         Instant.parse("2026-11-03T05:00:00Z"), Instant.parse("2026-11-03T06:00:00Z")));
             }
@@ -291,11 +291,10 @@ class BookReservationTest {
 
                 var reservation = reservationRepository.stored(command.reservationId()).orElseThrow();
                 assertThat(reservation.attendees())
-                        .extracting(Attendee.Snapshot::userId, Attendee.Snapshot::username,
-                                Attendee.Snapshot::response)
+                        .extracting(Attendee.Snapshot::userId, Attendee.Snapshot::response)
                         .containsExactly(
-                                Tuple.tuple(jsmithId, "jsmith", AttendeeResponse.INVITED),
-                                Tuple.tuple(akumarId, "akumar", AttendeeResponse.INVITED));
+                                Tuple.tuple(jsmithId, AttendeeResponse.INVITED),
+                                Tuple.tuple(akumarId, AttendeeResponse.INVITED));
                 assertThat(reservation.attendees()).extracting(Attendee.Snapshot::id).doesNotContainNull()
                         .doesNotHaveDuplicates();
                 assertThat(reservation.externalGuests()).isEqualTo(1);

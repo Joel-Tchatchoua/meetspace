@@ -31,7 +31,7 @@ public final class InMemoryReservationRepository implements ReservationRepositor
     @Override
     public RoomAgenda roomAgenda(UUID roomId, TimeSlot window) {
         return new RoomAgenda(within(window)
-                .filter(reservation -> reservation.room().roomId().equals(roomId))
+                .filter(reservation -> reservation.bookedRoom().roomId().equals(roomId))
                 .filter(reservation -> reservation.status().occupiesRoom())
                 .map(Reservation.Snapshot::slot)
                 .toList());

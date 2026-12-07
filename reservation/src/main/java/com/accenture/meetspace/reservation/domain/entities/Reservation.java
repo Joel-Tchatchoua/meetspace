@@ -17,11 +17,11 @@ import com.accenture.meetspace.reservation.domain.exceptions.RoomNotActiveExcept
 import com.accenture.meetspace.reservation.domain.exceptions.RoomSlotTakenException;
 import com.accenture.meetspace.reservation.domain.exceptions.StartInPastException;
 import com.accenture.meetspace.reservation.domain.vo.Availability;
+import com.accenture.meetspace.reservation.domain.vo.BookedRoom;
 import com.accenture.meetspace.reservation.domain.vo.BookingPolicy;
 import com.accenture.meetspace.reservation.domain.vo.Invitee;
 import com.accenture.meetspace.reservation.domain.vo.MeetingDetails;
 import com.accenture.meetspace.reservation.domain.vo.ReservationId;
-import com.accenture.meetspace.reservation.domain.vo.RoomCopy;
 import com.accenture.meetspace.reservation.domain.vo.RoomDetails;
 import com.accenture.meetspace.reservation.domain.vo.TimeSlot;
 
@@ -34,7 +34,7 @@ public final class Reservation extends AggregateRoot {
 
     private static final int ORGANIZER = 1;
 
-    public record Snapshot(ReservationId id, UUID organizerId, RoomCopy room, String title, String description,
+    public record Snapshot(ReservationId id, UUID organizerId, BookedRoom bookedRoom, String title, String description,
                            TimeSlot slot, int externalGuests, ReservationStatus status,
                            List<Attendee.Snapshot> attendees) {
 
@@ -51,7 +51,7 @@ public final class Reservation extends AggregateRoot {
 
     private final ReservationId id;
     private final UUID organizerId;
-    private final RoomCopy room;
+    private final BookedRoom bookedRoom;
     private final String title;
     private final String description;
     private final TimeSlot slot;
@@ -59,11 +59,11 @@ public final class Reservation extends AggregateRoot {
     private final ReservationStatus status;
     private final List<Attendee> attendees;
 
-    private Reservation(ReservationId id, UUID organizerId, RoomCopy room, String title, String description,
+    private Reservation(ReservationId id, UUID organizerId, BookedRoom bookedRoom, String title, String description,
                         TimeSlot slot, int externalGuests, ReservationStatus status, List<Attendee> attendees) {
         this.id = id;
         this.organizerId = organizerId;
-        this.room = room;
+        this.bookedRoom = bookedRoom;
         this.title = title;
         this.description = description;
         this.slot = slot;
@@ -87,9 +87,9 @@ public final class Reservation extends AggregateRoot {
         ensureOrganizerIsFree(organizerId, availability, slot);
         ensureOrganizerIsWithinDailyQuota(availability, policy);
 
-        var reservation = new Reservation(id, organizerId, room.copy(), meeting.title(), meeting.description(),
+        var reservation = new Reservation(id, organizerId, room.asBooked(), meeting.title(), meeting.description(),
                 slot, meeting.externalGuests(), ReservationStatus.CONFIRMED, invitees.stream()
-                .map(invitee -> Attendee.invite(invitee.userId(), invitee.username()))
+                .map(invitee -> Attendee.invite(invitee.userId()))
                 .toList());
         reservation.record(new ReservationCreated(UUID.randomUUID(), now, id.value(), room.roomId(), slot.start(),
                 slot.end()));
@@ -97,13 +97,13 @@ public final class Reservation extends AggregateRoot {
     }
 
     public static Reservation restore(Snapshot snapshot) {
-        return new Reservation(snapshot.id(), snapshot.organizerId(), snapshot.room(), snapshot.title(),
+        return new Reservation(snapshot.id(), snapshot.organizerId(), snapshot.bookedRoom(), snapshot.title(),
                 snapshot.description(), snapshot.slot(), snapshot.externalGuests(), snapshot.status(),
                 snapshot.attendees().stream().map(Attendee::restore).toList());
     }
 
     public Snapshot snapshot() {
-        return new Snapshot(id, organizerId, room, title, description, slot, externalGuests, status,
+        return new Snapshot(id, organizerId, bookedRoom, title, description, slot, externalGuests, status,
                 attendees.stream().map(Attendee::snapshot).toList());
     }
 

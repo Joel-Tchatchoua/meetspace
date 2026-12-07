@@ -30,9 +30,6 @@ public class ReservationAttendeeModel extends BaseModel {
     @Column(nullable = false, length = 36)
     private String userId;
 
-    @Column(nullable = false, length = 100)
-    private String username;
-
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)

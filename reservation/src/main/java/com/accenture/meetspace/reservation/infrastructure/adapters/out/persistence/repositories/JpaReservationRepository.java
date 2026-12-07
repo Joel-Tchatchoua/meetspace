@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 @Repository
 public class JpaReservationRepository implements ReservationRepository {
 
-    private static final String ROOM_SLOT_INDEX = "uk_reservation_slots_active";
+    private static final String ROOM_OCCUPANCY_INDEX = "uk_room_occupancy_active";
     private static final Set<ReservationStatus> OCCUPYING_ROOM = Arrays.stream(ReservationStatus.values())
             .filter(ReservationStatus::occupiesRoom)
             .collect(Collectors.toUnmodifiableSet());
@@ -49,8 +49,8 @@ public class JpaReservationRepository implements ReservationRepository {
         try {
             jpaRepository.saveAndFlush(model);
         } catch (DataIntegrityViolationException e) {
-            if (isRoomSlotConflict(e)) {
-                throw new RoomSlotTakenException(snapshot.room().roomId());
+            if (isRoomOccupancyConflict(e)) {
+                throw new RoomSlotTakenException(snapshot.bookedRoom().roomId());
             }
             throw e;
         }
@@ -82,8 +82,8 @@ public class JpaReservationRepository implements ReservationRepository {
                 .toList();
     }
 
-    private static boolean isRoomSlotConflict(DataIntegrityViolationException exception) {
+    private static boolean isRoomOccupancyConflict(DataIntegrityViolationException exception) {
         var message = exception.getMostSpecificCause().getMessage();
-        return message != null && message.contains(ROOM_SLOT_INDEX);
+        return message != null && message.contains(ROOM_OCCUPANCY_INDEX);
     }
 }

@@ -94,18 +94,17 @@ class JpaReservationRepositoryTest {
 
     private static Reservation withStatus(Reservation reservation, ReservationStatus status) {
         var snapshot = reservation.snapshot();
-        return Reservation.restore(new Reservation.Snapshot(snapshot.id(), snapshot.organizerId(), snapshot.room(),
+        return Reservation.restore(new Reservation.Snapshot(snapshot.id(), snapshot.organizerId(), snapshot.bookedRoom(),
                 snapshot.title(), snapshot.description(), snapshot.slot(), snapshot.externalGuests(), status,
                 snapshot.attendees()));
     }
 
     private static Reservation withAcceptedAttendees(Reservation reservation) {
         var snapshot = reservation.snapshot();
-        return Reservation.restore(new Reservation.Snapshot(snapshot.id(), snapshot.organizerId(), snapshot.room(),
+        return Reservation.restore(new Reservation.Snapshot(snapshot.id(), snapshot.organizerId(), snapshot.bookedRoom(),
                 snapshot.title(), snapshot.description(), snapshot.slot(), snapshot.externalGuests(),
                 snapshot.status(), snapshot.attendees().stream()
-                .map(attendee -> new Attendee.Snapshot(attendee.id(), attendee.userId(), attendee.username(),
-                        AttendeeResponse.ACCEPTED))
+                .map(attendee -> new Attendee.Snapshot(attendee.id(), attendee.userId(), AttendeeResponse.ACCEPTED))
                 .toList()));
     }
 
@@ -116,7 +115,7 @@ class JpaReservationRepositoryTest {
 
     private int activeSlots(UUID roomId) {
         return jdbc.queryForObject(
-                "select count(*) from reservation_slots where room_id = ? and deleted_at is null",
+                "select count(*) from room_occupancy where room_id = ? and deleted_at is null",
                 Integer.class, roomId.toString());
     }
 
@@ -125,8 +124,8 @@ class JpaReservationRepositoryTest {
     class SaveAndFindById {
 
         @Test
-        @DisplayName("persist a reservation with its room copy and attendees")
-        void persistAReservationWithItsRoomCopyAndAttendees() {
+        @DisplayName("persist a reservation with its booked room and attendees")
+        void persistAReservationWithItsBookedRoomAndAttendees() {
             var reservation = booked(ROOM_ID, ORGANIZER_ID, "09:00", "10:00", List.of(JSMITH));
             var expected = reservation.snapshot();
 
@@ -159,8 +158,8 @@ class JpaReservationRepositoryTest {
     }
 
     @Nested
-    @DisplayName("room slots")
-    class RoomSlots {
+    @DisplayName("room occupancy")
+    class RoomOccupancy {
 
         @Test
         @DisplayName("are taken for each quarter hour of a confirmed reservation")

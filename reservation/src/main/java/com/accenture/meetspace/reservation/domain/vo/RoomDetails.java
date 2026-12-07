@@ -10,7 +10,7 @@ public record RoomDetails(UUID roomId, String code, String name, int capacity, b
         return attendees <= capacity;
     }
 
-    public RoomCopy copy() {
-        return new RoomCopy(roomId, code, name, siteId, siteName, timeZone);
+    public BookedRoom asBooked() {
+        return new BookedRoom(roomId, siteId, code, name, siteName, timeZone);
     }
 }

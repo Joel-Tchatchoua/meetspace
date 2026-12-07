@@ -14,11 +14,11 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "reservation_slots")
+@Table(name = "room_occupancy")
 @Getter
 @Setter
 @NoArgsConstructor
-public class ReservationSlotModel extends BaseModel {
+public class RoomOccupancyModel extends BaseModel {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "reservation_id", nullable = false)
