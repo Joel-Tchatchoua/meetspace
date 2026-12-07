@@ -110,9 +110,7 @@ class MonolithSecurityE2ETest {
     @Test
     @DisplayName("la santé reste publique")
     void healthStaysPublic() {
-        var status = client.get().uri("/actuator/health/liveness").exchange().returnResult().getStatus().value();
-
-        assertThat(status).isNotIn(401, 403);
+        client.get().uri("/actuator/health/liveness").exchange().expectStatus().isOk();
     }
 
     @Test

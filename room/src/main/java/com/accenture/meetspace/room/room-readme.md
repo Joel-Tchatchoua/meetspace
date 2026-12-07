@@ -232,6 +232,7 @@ Codes déjà définis :
 
 - Endpoints de health publics, avec **liveness** et **readiness** séparés.
 - La readiness couvre la base de données et RabbitMQ.
+- Configuration partagée par tous les modules : voir `bootstrap/bootstrap-readme.md`, §8.
 
 ## 8. Architecture du module
 

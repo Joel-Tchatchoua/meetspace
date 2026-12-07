@@ -122,7 +122,21 @@ Passer en microservices revient à remplacer ces adaptateurs par des clients HTT
 - Les `Instant` sont stockés en UTC (`datetime(6)`). Les lectures JDBC utilisent un `Calendar` UTC.
 - `BaseModel` porte l'identifiant, `created_at`, `updated_at` et `deleted_at` (soft delete) ; `VersionModel` y ajoute la version de verrouillage optimiste.
 
-## 8. Tests
+## 8. Santé et arrêt
+
+Configurés une fois dans `bootstrap-core/application.yaml`, pour tous les profils.
+
+| Sonde | Groupe | Rôle | Si DOWN |
+|---|---|---|---|
+| `GET /actuator/health/liveness` | `livenessState` | Le processus est-il sain ? | L'orchestrateur redémarre l'instance |
+| `GET /actuator/health/readiness` | `readinessState`, `db`, `rabbit` | L'instance peut-elle recevoir du trafic ? | `503` : l'instance est retirée du load balancer, sans redémarrage |
+
+- **La liveness ne dépend d'aucune ressource externe.** Une panne MySQL ou RabbitMQ ferait sinon redémarrer toutes les instances en boucle, sans rien réparer.
+- **La readiness couvre MySQL et RabbitMQ**, comme l'exige le cahier des charges. Contrepartie assumée : une panne du broker retire l'instance du trafic, alors que l'outbox permettrait d'accepter les écritures et de publier plus tard. Pour l'éviter, il suffit de retirer `rabbit` du groupe et de surveiller RabbitMQ (et l'âge de l'outbox) par une alerte.
+- Les sondes sont **publiques** et ne révèlent rien (`show-details` et `show-components` à `never`) : le corps est seulement `{"status":"UP"}` ou `{"status":"DOWN"}`. Seul `health` est exposé sur le web.
+- **Arrêt propre** (`server.shutdown: graceful`, 30 s par phase) : la readiness passe à `REFUSING_TRAFFIC`, les requêtes en cours se terminent, puis les consommateurs AMQP s'arrêtent (`SmartLifecycle`, arrêtés en premier).
+
+## 9. Tests
 
 | Outil | Usage |
 |---|---|
