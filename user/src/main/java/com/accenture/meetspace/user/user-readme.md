@@ -85,7 +85,7 @@ Règles d'inscription :
 
 Règles de statut et de rôle :
 
-- désactiver un utilisateur le désactive aussi dans Keycloak et **annule toutes ses réservations à venir** ;
+- désactiver un utilisateur le désactive aussi dans Keycloak et **annule toutes ses réservations à venir**. L'annulation est **asynchrone** : le module publie `user.deactivated` et c'est le module `reservation` qui annule (§7) ;
 - un administrateur ne peut pas désactiver son propre compte ;
 - le dernier administrateur actif ne peut pas être rétrogradé.
 
@@ -109,18 +109,37 @@ Toutes les erreurs sont au format Problem Details, avec un titre clair, le nom d
 | Règle métier violée | 409 |
 | Mise à jour concurrente | 409 |
 | Permission manquante ou compte désactivé | 403 |
-| Autre service indisponible | 503 |
+| Autre service indisponible (`SERVICE_UNAVAILABLE`, `IDENTITY_PROVIDER_UNAVAILABLE` pour Keycloak) | 503 |
 | Erreur inattendue, sans détail interne | 500 |
 
 ## 7. Relations avec les autres modules
 
-Le module n'appelle directement que `bootstrap`. Le reste passe par des ports, à concevoir avec les cas d'usage concernés :
+Le module n'appelle directement que `bootstrap`. Les échanges avec les autres modules passent par des ports, des queries internes ou des événements, jamais par une classe d'un autre module :
 
-| Besoin | Module concerné |
+| Besoin | Mécanisme |
 |---|---|
-| Vérifier qu'un site par défaut existe | `room` |
-| Annuler les réservations à venir d'un utilisateur désactivé | `reservation` |
-| Vérifier que les invités existent et sont actifs | `reservation` appelle `user` |
+| Vérifier qu'un site par défaut existe | Port `SiteCatalog`, branché sur `GetSiteQuery` du module `room` dans `bootstrap-app` |
+| Annuler les réservations à venir d'un utilisateur désactivé | Événement `user.deactivated`, consommé par `reservation` |
+| Vérifier que les invités existent et sont actifs, afficher les noms d'utilisateur | Queries internes `FindUserByUsernameQuery` et `FindUsernamesQuery`, appelées par l'adaptateur `UserProfileDirectory` de `bootstrap-app` |
+
+### Événement publié : `user.deactivated`
+
+| Champ | Valeur |
+|---|---|
+| Type, version | `user.deactivated`, v1 |
+| Entité | `user`, identifiant = l'utilisateur désactivé |
+| Payload | `userId`, `deactivatedBy` (l'administrateur) |
+
+`User` est un `AggregateRoot` : `deactivate(actorId, now)` enregistre `UserDeactivated`, que le handler publie par `DomainEventPublisher`. L'outbox l'écrit dans la **même transaction** que le changement de statut ; `UserDeactivatedTranslator` fixe le contrat externe. Une réactivation ne publie rien.
+
+### Queries internes
+
+Elles n'ont pas d'endpoint REST : elles sont le contrat du module pour les autres modules, et seraient exposées en HTTP le jour du découpage en services.
+
+| Query | Réponse |
+|---|---|
+| `FindUserByUsernameQuery(username)` | `Optional<UserIdentity(id, username, active)>`, comptes inactifs compris, comptes supprimés exclus |
+| `FindUsernamesQuery(Set<UUID>)` | `Map<UUID, String>` des identifiants connus ; les inconnus sont omis |
 
 ## 8. Tests
 
@@ -129,6 +148,8 @@ Scénarios minimaux du cahier des charges :
 - **Inscription** : succès, nom d'utilisateur déjà pris, confirmation différente, mot de passe faible, annulation quand l'enregistrement du profil échoue.
 - **Profil** : lecture, mise à jour partielle qui laisse les autres champs inchangés.
 - **Administration** : les filtres fonctionnent, un employé n'accède pas aux endpoints d'administration, désactiver un utilisateur annule ses réservations, un utilisateur désactivé est bloqué, le dernier administrateur ne peut pas être rétrogradé.
+
+La désactivation est testée en deux temps : le module `user` vérifie que `user.deactivated` est dans l'outbox (et n'y est pas si Keycloak échoue), et `bootstrap-app` vérifie le flux complet jusqu'à l'annulation des réservations.
 
 Les tests utilisent des JWT de test qui imitent ceux de Keycloak. Les appels à Keycloak et aux autres modules passent par des ports, remplacés par des stubs en mémoire dans les tests unitaires.
 
@@ -147,6 +168,7 @@ Les tests utilisent des JWT de test qui imitent ceux de Keycloak. Les appels à 
 | `profile` | `ChangeUserStatus` | `PATCH /users/{id}/status` |
 | `profile` | `ChangeUserRole` | `PUT /users/{id}/role` |
 | `profile` | `CreateInitialAdmin` | Lancé au démarrage |
+| `profile` | `FindUserByUsername`, `FindUsernames` | Queries internes, sans endpoint |
 
 Les cas d'usage sont branchés sur MySQL (migration `V2__create_users.sql`) et sur REST, et testés à trois niveaux : unitaire, intégration (`JpaUserRepository`) et E2E.
 
@@ -157,7 +179,7 @@ Les cas d'usage sont branchés sur MySQL (migration `V2__create_users.sql`) et s
 | `UserRepository`, `UserReader` | MySQL | Réel |
 | `SiteCatalog` | `RoomSiteCatalog` dans `bootstrap-app` ; `UnavailableSiteCatalog` si `user` démarre seul | Réel dans le monolithe, `503` sinon |
 | `IdentityProvider` | `KeycloakIdentityProvider` si `meetspace.keycloak.base-url` est défini ; `UnavailableIdentityProvider` sinon | Réel en dev, `503` sans configuration |
-| `ReservationCanceller` | `NoReservationCanceller` | **Provisoire** : n'annule rien, le module `reservation` étant vide |
+| `DomainEventPublisher` | Outbox de `bootstrap-core` | Réel |
 
 Les adaptateurs par défaut sont déclarés dans `UserDefaultAdaptersAutoConfiguration`, avec `@ConditionalOnMissingBean` : un vrai adaptateur les remplace sans autre changement.
 
@@ -174,12 +196,18 @@ Les adaptateurs par défaut sont déclarés dans `UserDefaultAdaptersAutoConfigu
 - `IdentityProvider` est le seul port vers Keycloak, partagé par `auth` et `profile` : comptes, rôles, statut et tokens. Il reste dans `profile`, car `auth` dépend de `profile` et jamais l'inverse.
 - `compose.yaml` démarre Keycloak et importe `keycloak/realm/meetspace-realm.json` : rôles, client et administrateur. Les secrets viennent de `.env`.
 - Un utilisateur présent dans Keycloak mais sans profil ne peut pas s'inscrire (`409 IDENTITY_ALREADY_EXISTS`). Son profil est créé à son premier appel authentifié.
-- Un échec de Keycloak pendant un changement de rôle ou de statut annule la transaction, mais rien ne compense une opération déjà faite dans Keycloak.
-- Chaque appel d'administration demande un nouveau token de service : aucun cache pour l'instant.
+- **Mutations** (`createUser`, `deleteUser`, `changeRole`, `enableUser`, `disableUser`) : elles déclarent l'exception vérifiée `IdentityProviderException(operation, subject)`. Le compilateur oblige donc chaque appelant à décider quoi faire en cas d'échec. Les handlers la traduisent en `503 IDENTITY_PROVIDER_UNAVAILABLE`.
+- **Ordre des écritures** : base de données, puis outbox, puis Keycloak en **dernier**, dans la transaction de la commande. Un échec de Keycloak annule donc la transaction : le profil reste inchangé et aucun événement n'est publié.
+- **Compensations** :
+  - inscription : si l'enregistrement du profil échoue après la création du compte Keycloak, ce compte est supprimé. Si cette suppression échoue aussi, l'erreur est journalisée (niveau `ERROR`, opération et sujet) pour une réconciliation manuelle ;
+  - changement de rôle : le nouveau rôle est ajouté avant le retrait de l'ancien ; si le retrait échoue, le nouveau rôle est retiré à nouveau. Un échec de cette compensation est attaché à l'exception (`suppressed`) et journalisé.
+- **Lectures et tokens** (`findUser`, `exchangeCredentials`, `revokeRefreshToken`) : non vérifiées, elles lèvent `IdentityProviderUnavailableException` quand Keycloak ne répond pas.
+- **Timeouts** : connexion 2 s, lecture 3 s (`meetspace.keycloak.connect-timeout`, `read-timeout`).
+- **Token de service** : mis en cache jusqu'à son expiration moins 30 s ; pas de cache si Keycloak ne donne pas `expires_in`.
 
 ### Reste à faire
 
-- Adaptateur réel de `ReservationCanceller`, une fois `reservation` reconstruit.
+- Retries et circuit breaker sur les appels Keycloak.
 
 ## 10. Points ouverts
 
@@ -189,4 +217,5 @@ Les adaptateurs par défaut sont déclarés dans `UserDefaultAdaptersAutoConfigu
 - **Nom d'utilisateur et email :** le README ne dit pas s'ils peuvent changer après l'inscription. `PATCH /profile` ne les modifie pas.
 - **Champs à l'inscription :** le README ne dit pas si elle accepte le département, le téléphone et le site par défaut. Ils se renseignent avec `PATCH /profile`.
 - **Formats :** le README n'en fixe aucun pour l'email, le nom d'utilisateur ou le téléphone.
-- **Échec de la compensation :** si la suppression de l'utilisateur Keycloak échoue à son tour, le README ne dit pas quoi faire.
+- **Échec de la compensation :** si la suppression de l'utilisateur Keycloak échoue à son tour, le README ne dit pas quoi faire. Le module journalise l'erreur ; aucune réconciliation automatique n'existe.
+- **Désactivation puis réactivation rapide :** les réservations à venir sont annulées quand même, car l'événement `user.deactivated` est déjà publié.
