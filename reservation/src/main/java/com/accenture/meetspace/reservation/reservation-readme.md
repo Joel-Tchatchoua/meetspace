@@ -41,6 +41,7 @@ Un invité, identifié par son UUID d'utilisateur, avec une réponse `INVITED`, 
 - Une ligne par **quart d'heure** occupé, pour les réservations `CONFIRMED` et `CHECKED_IN`.
 - Un index unique partiel (`room_id`, `slot_start`, lignes non supprimées) rend **impossible** une double réservation de la même salle, même entre deux transactions concurrentes. La violation de cet index devient `409 ROOM_SLOT_TAKEN`.
 - Une annulation, un no-show ou une clôture libère les quarts d'heure (soft delete).
+- C'est la **seule autorité** contre la double réservation. La projection `room_bookings` du module `room` est cohérente à terme et sert uniquement à l'affichage.
 
 ## 3. Cycle de vie
 
@@ -135,6 +136,8 @@ Chaque transition enregistre un événement de domaine ; le handler le publie pa
 | `reservation.completed` | `reservationId`, `roomId`, `start`, `end` |
 
 Le check-in et les réponses aux invitations ne publient rien : ils ne changent ni la salle ni le créneau.
+
+Consommateurs connus : le module `room` lit les 6 types sur sa queue `room.reservation-events` et en tient une projection des créneaux (`room_bookings`) pour ses disponibilités et son planning. Il ne lit que `reservationId`, `roomId`, `start` et `end`, et s'appuie sur l'en-tête `sequence` pour ignorer un événement en retard. Tout changement de ces champs est donc un changement de contrat (nouvelle `schema_version`).
 
 ## 7. Événement consommé : `user.deactivated`
 

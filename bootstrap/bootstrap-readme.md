@@ -32,7 +32,7 @@ Règle de dépendance : un module métier ne dépend que de `bootstrap-core` (et
 
 ## 3. Web et sécurité
 
-- Erreurs au format **Problem Details (RFC 9457)** : `ProblemDetailsExceptionHandler` fait la traduction générique ; chaque module l'étend pour ses propres exceptions et y met son nom de service.
+- Erreurs au format **Problem Details (RFC 9457)** : `ProblemDetailsExceptionHandler` fait la traduction générique ; chaque module l'étend pour ses propres exceptions et y met son nom de service. Un paramètre de requête obligatoire absent donne `400 INVALID_REQUEST` avec `errors: [{field: <paramètre>, message: "is required"}]`.
 - Les rôles sont lus dans `realm_access.roles` du JWT Keycloak, le nom d'utilisateur dans `preferred_username`.
 - `AuthenticatedUser.ID_ATTRIBUTE` : attribut de requête où le module `user` range l'identifiant du profil de l'appelant ; les autres modules le lisent avec `@RequestAttribute` et ne connaissent jamais Keycloak.
 - Les API sont versionnées par chemin (`/api/v1/...`).
@@ -60,7 +60,7 @@ Réglages sous `meetspace.outbox.*` ; `meetspace.outbox.relay.enabled=false` cou
 
 ## 5. Consommer un événement
 
-Un module déclare une souscription ; `bootstrap-core` fait le reste.
+Un module déclare une souscription : une queue et **un ou plusieurs handlers**, un par type d'événement ; `bootstrap-core` fait le reste.
 
 ```java
 @Bean
@@ -71,16 +71,18 @@ EventSubscription userDeactivatedSubscription(CommandBus commandBus) {
 public class UserDeactivatedHandler extends InboundEventHandler<UserDeactivated> {
     UserDeactivatedHandler(CommandBus commandBus) { super("user.deactivated", 1, UserDeactivated.class); … }
     protected void validate(UserDeactivated event) { … throw unreadable("…"); }
-    protected void handle(UUID eventId, UserDeactivated event) { commandBus.dispatch(…); }
+    protected void handle(InboundEvent<UserDeactivated> event) { commandBus.dispatch(…); }
 }
 ```
+
+`InboundEvent<P>(eventId, sequence, payload)` donne au handler la séquence outbox de l'émetteur, pour ignorer un événement plus ancien que le dernier appliqué (c'est ce que fait la projection `room_bookings` du module `room`). Une souscription à plusieurs types (`room.reservation-events` reçoit les 6 types `reservation.*`) garde leur ordre relatif, puisqu'ils passent par une seule queue ; deux handlers d'une même souscription ne peuvent pas traiter le même type.
 
 ### Topologie déclarée par `EventConsumersConfiguration`
 
 | Élément | Nom | Propriétés |
 |---|---|---|
 | Queue | `<queue>` | Durable, **un seul consommateur actif** (`x-single-active-consumer`), dead-letter vers le DLX avec la routing key `<queue>` |
-| Binding | `meetspace.events` → `<queue>` | Routing key = type de l'événement |
+| Binding | `meetspace.events` → `<queue>` | Un binding par handler, routing key = type de l'événement |
 | Dead-letter exchange | `meetspace.events.dlx` | Direct, durable, partagé par toutes les souscriptions |
 | DLQ | `<queue>.dlq` | Durable, liée au DLX avec la routing key `<queue>` |
 
@@ -88,7 +90,7 @@ Un container par souscription, prefetch 1, démarré en dernier et arrêté en p
 
 ### Traitement d'un message (`InboundEventListener`)
 
-1. **Lecture de l'enveloppe** : routing key = type attendu, `messageId` présent et UUID, `schema_version` = version attendue, payload JSON non vide, puis `validate` du handler. Tout échec lève `UnreadableEventException` : le message part **directement** en DLQ, sans retry.
+1. **Lecture de l'enveloppe** : la routing key choisit le handler (type inconnu de la souscription = illisible), `messageId` présent et UUID, `sequence` présent et numérique, `schema_version` = version attendue, payload JSON non vide, puis `validate` du handler. Tout échec lève `UnreadableEventException` : le message part **directement** en DLQ, sans retry.
 2. **Inbox** : `Inbox.consumeOnce(eventId, queue, handle)` insère `(event_id, consumer)` dans `processed_events` et appelle le handler **dans la même transaction**. Une clé déjà présente signifie « déjà traité » : le message est acquitté sans rien faire. Si le handler échoue, la transaction est annulée avec la ligne d'inbox, et le message peut être retraité.
 3. **Retries** : toute autre exception est retentée `max-retries` fois (3) avec un backoff exponentiel (1 s, ×2, plafonné à 10 s), puis le message est rejeté vers la DLQ.
 

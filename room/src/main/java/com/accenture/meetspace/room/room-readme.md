@@ -9,9 +9,9 @@ Le module `room` gère :
 - les **sites** (bureaux) ;
 - les **salles de réunion** et leurs **équipements** ;
 - les **disponibilités** des salles par site ;
-- ~~les **occupations**, alimentées uniquement par les événements de réservation~~ : non retenu, voir §2.3.
+- les **créneaux réservés** (`room_bookings`), une projection alimentée uniquement par les événements de réservation, voir §2.3 et §5.
 
-Il ne connaît ni les utilisateurs ni les réservations, et n'appelle jamais le module `reservation`. C'est `reservation` qui l'interroge, par `GetRoomQuery`, à travers l'adaptateur `RoomReservationCatalog` du monolithe.
+Il ne connaît ni les utilisateurs ni le contenu des réservations, et n'appelle jamais le module `reservation` : il en reçoit seulement les créneaux, par événements. C'est `reservation` qui l'interroge, par `GetRoomQuery`, à travers l'adaptateur `RoomReservationCatalog` du monolithe.
 
 ## 2. Modèle du domaine
 
@@ -69,30 +69,25 @@ Une salle appartient à un seul site. Seul `Site` peut la créer ou la modifier 
 - Une salle retirée est introuvable, et son code redevient libre dans le site.
 - Toutes les transitions de statut sont autorisées.
 
-### 2.3 Occupation (RoomOccupancy)
+### 2.3 Créneau réservé (RoomBooking)
 
-> **Non retenu.** L'occupation des salles est tenue par le module `reservation` (table `room_occupancy`), dans la même transaction que la réservation, avec un index unique par salle et par quart d'heure. C'est la seule façon d'empêcher une double réservation sans fenêtre de cohérence à terme. Le module `room` ne consomme donc aucun événement de réservation. Voir `reservation-readme.md`, §2.3 et §12.
-
-Conception initiale, conservée pour mémoire :
-
-Enregistrement, propre au module, des créneaux où une salle est occupée.
+Projection locale, en lecture, des créneaux réservés. **Elle ne décide pas** d'une réservation : l'autorité contre la double réservation reste `reservation` (table `room_occupancy`, index unique par salle et par quart d'heure, dans la transaction de la réservation). `room_bookings` est **cohérente à terme**, avec quelques secondes de retard au plus, et ne sert qu'à afficher les disponibilités et le planning.
 
 | Attribut | Règle |
 |---|---|
-| Identifiant de réservation | Référence externe, sans clé étrangère |
-| Salle | La salle occupée |
-| Début / fin | Instants en UTC |
-| Active | Indique si l'occupation bloque encore la salle |
+| Identifiant | L'identifiant de la réservation (référence externe, sans clé étrangère) |
+| Salle | `room_id`, sans clé étrangère, comme toute référence reçue par événement |
+| Début / fin | Instants UTC, contrainte `end_at > start_at` |
+| Active | `false` une fois la réservation annulée, libérée ou terminée |
+| Dernière séquence | Séquence outbox du dernier événement appliqué |
 
-- Alimentée **uniquement** par les événements du module booking.
-- **Aucune modification possible via l'API.**
+- Alimentée **uniquement** par les événements `reservation.*` (§5). **Aucune modification possible par l'API.**
+- `RoomBooking.apply(ReservationChange)` ignore un changement dont la séquence est inférieure ou égale à la dernière appliquée et renvoie `false` ; le handler n'enregistre alors rien.
+- Index `(room_id, active, start_at, end_at)`, utilisé par le `not exists` des disponibilités.
 
-### 2.4 Événements traités (ProcessedEvent)
+### 2.4 Événements traités
 
-> **Non retenu**, pour la même raison. L'inbox générique (`processed_events`) existe dans `bootstrap-core` et servirait si `room` consommait un jour des événements.
-
-- Le module enregistre l'identifiant de chaque événement déjà traité.
-- Recevoir deux fois le même événement **n'a aucun effet**.
+L'inbox générique de `bootstrap-core` (table `processed_events`, clé `(event_id, consumer)`) est utilisée avec le consommateur `room.reservation-events`. Recevoir deux fois le même événement **n'a aucun effet** : la ligne d'inbox et la projection sont écrites dans la même transaction.
 
 ## 3. Sécurité
 
@@ -143,21 +138,20 @@ Toutes les listes sont paginées avec les paramètres `page`, `size` et `sort`, 
 
 ### 4.4 Disponibilités (fonctionnalité principale)
 
-> **Non implémenté.** Les deux endpoints de cette section ont besoin des créneaux occupés, qui vivent dans `reservation`. Deux options : un port `OccupancyLookup` côté `room`, branché dans le monolithe sur une query interne de `reservation` (cohérence immédiate) ; ou une projection locale alimentée par les événements `reservation.*` (cohérence à terme, autonome en microservices). Voir §11.
-
 **`GET /sites/{siteId}/rooms/available`** (Query) renvoie les salles libres sur **tout** le créneau demandé.
 
 Paramètres :
 
-- **obligatoires** : date, heure de début, heure de fin, exprimées dans l'**heure locale du site** ;
-- **optionnels** : capacité minimale, liste d'équipements requis.
+- **obligatoires** : `date`, `startTime`, `endTime`, exprimées dans l'**heure locale du site** ; un paramètre absent renvoie `400 INVALID_REQUEST` avec `errors[{field}]` ;
+- **optionnels** : `minCapacity`, `amenities` (répétable), et la pagination (`page`, `size`, `sort`, mêmes tris que `GET /sites/{siteId}/rooms`) ;
+- `404 SITE_NOT_FOUND` si le site est introuvable.
 
 Une salle est retournée seulement si **toutes** ces conditions sont vraies :
 
 1. elle appartient au site et n'est pas supprimée ;
 2. son statut est `ACTIVE` ;
 3. sa capacité est suffisante et elle possède **tous** les équipements demandés ;
-4. aucune occupation active ne chevauche le créneau.
+4. aucun créneau réservé actif (`room_bookings.active`) ne chevauche le créneau.
 
 Règle de chevauchement : deux créneaux `[a, b)` et `[c, d)` se chevauchent si `a < d` et `c < b`. Une réunion qui se termine **exactement** à l'heure de début demandée **ne chevauche pas**.
 
@@ -167,35 +161,40 @@ Contraintes :
 - Un créneau invalide (fin avant ou égale au début) est rejeté avec `400`.
 - Les heures locales sont converties en UTC avec le fuseau du site avant la comparaison.
 
-**`GET /rooms/{id}/schedule?date=...`** (Query) renvoie les plages occupées d'une salle pour une journée : **uniquement les plages horaires**, jamais qui a réservé ni pourquoi.
+**`GET /rooms/{id}/schedule?date=...`** (Query) renvoie les plages occupées d'une salle pour une journée locale du site : **uniquement les plages horaires**, jamais qui a réservé ni pourquoi. `404 ROOM_NOT_FOUND` si la salle est introuvable ou retirée.
 
-Les disponibilités peuvent avoir quelques secondes de retard sur les réservations, puisqu'elles sont mises à jour par événements. Le module booking revérifie toujours avant de confirmer.
+```json
+{ "roomId": "…", "date": "2026-11-03", "timeZone": "Indian/Mauritius",
+  "busy": [ { "start": "2026-11-03T05:00:00Z", "end": "2026-11-03T06:00:00Z",
+              "localStart": "2026-11-03T09:00:00+04:00", "localEnd": "2026-11-03T10:00:00+04:00" } ] }
+```
+
+Les deux endpoints sont ouverts à tout utilisateur connecté (`isAuthenticated()`).
+
+Les disponibilités peuvent avoir quelques secondes de retard sur les réservations, puisqu'elles sont mises à jour par événements. `reservation` revérifie toujours le créneau, sous son index unique, avant de confirmer.
 
 ## 5. Événements consommés
 
-> **Non retenu.** L'occupation des salles est tenue par le module `reservation` (table `room_occupancy`), dans la même transaction que la réservation, avec un index unique par salle et par quart d'heure. C'est la seule façon d'empêcher une double réservation sans fenêtre de cohérence à terme. Le module `room` ne consomme donc aucun événement de réservation. Voir `reservation-readme.md`, §2.3 et §12.
+Le module écoute, sur **une seule queue** `room.reservation-events` (DLQ `room.reservation-events.dlq`), les événements publiés par `reservation` sur l'exchange `meetspace.events`. Une seule queue, avec un seul consommateur actif et un prefetch de 1, garde l'ordre de publication de tous les types.
 
-Conception initiale, conservée pour mémoire :
+| Événement | `ReservationChangeKind` | Effet sur le créneau |
+|---|---|---|
+| `reservation.created` | `BOOKED` | Crée le créneau actif (ou le réactive à la séquence suivante) |
+| `reservation.rescheduled` | `RESCHEDULED` | Déplace le créneau |
+| `reservation.transferred` | `TRANSFERRED` | Reprend le créneau porté par l'événement (en pratique inchangé) |
+| `reservation.cancelled` | `RELEASED` | Désactive le créneau |
+| `reservation.released` (no-show) | `RELEASED` | Désactive le créneau |
+| `reservation.completed` | `RELEASED` | Désactive le créneau |
 
-Le module **écoute** les événements publiés par booking via RabbitMQ.
-
-| Événement | Effet sur l'occupation |
-|---|---|
-| Réservation créée | Crée une occupation active |
-| Réservation replanifiée | Met à jour le créneau de l'occupation |
-| Réservation annulée | Désactive l'occupation (libère la salle) |
-| Réservation libérée (no-show) | Désactive l'occupation (libère la salle) |
-| Réservation terminée | Désactive l'occupation |
-| Réservation transférée | Aucun changement de créneau ni de salle |
-
-Contenu de chaque événement : identifiant unique, type, date d'occurrence, identifiant de réservation, identifiant de salle, début et fin.
+Le payload est lu comme `ReservationSlot(reservationId, roomId, start, end)`, en ignorant les autres champs : `room` ne dépend d'aucune classe de `reservation`.
 
 Règles de traitement :
 
-- **Idempotence** : un événement déjà traité (même identifiant) est ignoré.
-- **Ordre** : un événement plus ancien que le dernier traité pour la même réservation est ignoré.
-- **Messages invalides** : après quelques tentatives en échec, le message part dans une **dead-letter queue** ; il ne bloque jamais la file.
-- Le traitement d'un événement et l'enregistrement de son identifiant se font dans **la même transaction**.
+- **Idempotence** : un événement déjà traité (même `messageId`) est ignoré par l'inbox.
+- **Ordre** : l'en-tête `sequence` de l'outbox est porté par `ReservationChange` ; un événement de séquence inférieure ou égale à la dernière appliquée pour la réservation est ignoré.
+- **Messages invalides** : un payload sans créneau complet ou un en-tête manquant lève `UnreadableEventException` et part **immédiatement** en DLQ ; une erreur technique est réessayée 3 fois avec backoff, puis part en DLQ. La file n'est jamais bloquée.
+- Le traitement et l'enregistrement de l'identifiant se font dans **la même transaction** (`ApplyReservationChangeCommand` passe par le `CommandBus`).
+- Le consommateur s'active avec `meetspace.room.listeners.enabled` (vrai par défaut, faux dans le profil `test`).
 
 ## 6. Erreurs
 
@@ -247,9 +246,9 @@ com.accenture.meetspace
 │   └── infrastructure/bus    CommandHandlerBus
 └── room
     ├── domain
-    │   ├── entities          Site, MeetingRoom
-    │   ├── vo                SiteId, RoomId, Capacity
-    │   ├── enums             Amenity, RoomStatus
+    │   ├── entities          Site, MeetingRoom, RoomBooking
+    │   ├── vo                SiteId, RoomId, Capacity, ReservationChange
+    │   ├── enums             Amenity, RoomStatus, ReservationChangeKind
     │   └── exceptions        exceptions métier (SiteNotFoundException, InvalidCapacityException, …)
     ├── application
     │   ├── usecases                  découpé par intention métier (commande + handler + réponse)
@@ -257,22 +256,27 @@ com.accenture.meetspace
     │   │   ├── update                UpdateSite, UpdateRoom
     │   │   ├── changestatus          ChangeRoomStatus
     │   │   ├── delete                DeleteSite, DeleteRoom
+    │   │   ├── schedule              ApplyReservationChange (projection des événements)
     │   │   └── query                 lectures groupées par contexte
     │   │       ├── site          GetSite, ListSites, SiteView
-    │   │       └── room          GetRoom, ListRooms, RoomView
-    │   └── port/out/repository       SiteRepository
+    │   │       ├── room          GetRoom, ListRooms, FindAvailableRooms, RoomView
+    │   │       └── schedule      GetRoomSchedule, RoomScheduleView
+    │   └── port/out/repository       SiteRepository, RoomBookingRepository
     └── infrastructure
         ├── config                    RoomCommandHandlersConfiguration (handlers déclarés auprès du bus),
-        │                             RoomQueryHandlersConfiguration (handlers de lecture déclarés auprès du QueryBus)
+        │                             RoomQueryHandlersConfiguration (handlers de lecture déclarés auprès du QueryBus),
+        │                             RoomMessagingConfiguration (EventSubscription de la queue room.reservation-events)
         └── adapters
+            ├── in/messaging          ReservationChangeHandler (un InboundEventHandler par type reservation.*)
             ├── in/rest
             │   ├── api               XxxApi par endpoint, sites et salles (mapping, validation, doc OpenAPI)
             │   ├── controllers       XxxAction par endpoint, sites et salles (une action = un endpoint)
             │   ├── requests          Create/UpdateSite, Create/UpdateRoom, ChangeRoomStatus Request (validation + toCommand)
             │   └── exceptions        RoomExceptionHandler (hérite du gestionnaire générique de bootstrap)
             └── out/persistence
-                ├── models            SiteModel, MeetingRoomModel (entités JPA)
-                ├── repositories      SpringDataSiteRepository (Spring Data), JpaSiteRepository (adaptateur)
+                ├── models            SiteModel, MeetingRoomModel, RoomBookingModel (entités JPA)
+                ├── repositories      SpringDataSiteRepository, SpringDataRoomBookingRepository (Spring Data),
+                │                     JpaSiteRepository, JpaRoomBookingRepository (adaptateurs)
                 └── mappers           SiteModelMapper (modèle JPA ↔ domaine)
 ```
 
@@ -394,8 +398,9 @@ Les invariants appartiennent au domaine :
 | Code de salle unique dans le site | `Site.addRoom`, `Site.changeRoomDetails` |
 | Site non supprimable s'il a des salles | `Site.delete` |
 | Salle introuvable ou retirée | `Site` (`RoomNotFoundException`) |
-| Fin après début (à venir) | `TimeSlot` |
-| Chevauchement de créneaux (à venir) | `TimeSlot.overlaps(...)` |
+| Fin après début d'un créneau reçu | `ReservationChange` |
+| Événement plus ancien ignoré | `RoomBooking.apply` |
+| Chevauchement de créneaux | requête SQL des disponibilités (`start_at < :slotEnd and end_at > :slotStart`) |
 
 L'unicité du code et du nom d'un site, qui dépend des autres sites, est vérifiée par le handler via `SiteRepository`.
 
@@ -435,6 +440,7 @@ Les tests d'intégration sont dans `room/integration/`, avec un fichier par adap
   - un nettoyage de la base avant chaque test : toutes les tables sont vidées, sauf `flyway_schema_history`, avant même l'ouverture de la transaction du test.
 - la configuration de test est dans `src/test/resources/application-test.yaml`. Elle déclare un vrai MySQL 8.4 lancé par Testcontainers via l'URL `jdbc:tc:mysql:8.4:///meetspace`, avec Flyway en validation et `ddl-auto: validate`. La même validation est active en dev ;
 - chaque test tourne dans une transaction annulée à la fin, sauf le groupe « optimistic locking », qui utilise de vraies transactions commitées (`TransactionTemplate`) et vide les tables après chaque test.
+- `integration/messaging/ReservationEventsConsumptionTest` passe par un vrai RabbitMQ (`RabbitTestBrokerConfiguration`) : bindings des 6 types, créée puis annulée, doublon, événement en retard, ordre, message illisible en DLQ. La classe est **plate**, sans `@Nested` : un second contexte Spring ouvrirait un second consommateur sur la même queue.
 
 ### Organisation des tests unitaires
 
@@ -490,6 +496,7 @@ Un value object qui porte une règle (comme `Capacity`) a son propre fichier de 
 - La capacité est un value object (`Capacity`) qui porte la règle 1 à 200.
 - Une salle est créée `ACTIVE` ; le statut ne change que par `PATCH /rooms/{id}/status`.
 - Toutes les transitions de statut sont autorisées.
+- Les disponibilités et le planning lisent une **projection locale** alimentée par les événements `reservation.*`, cohérente à terme ; l'anti double réservation reste dans `reservation`. Le module reste autonome en cas d'extraction en microservice.
 - Une commande déclare son type de retour (`Command<R>`) ; elle ne renvoie pas forcément `void`. La création se fait avec un identifiant déjà connu de l'appelant.
 - Les entités n'ont pas de getters : leur état se lit par un record `Snapshot` interne, et elles se créent par une fabrique `create(...)` avec un constructeur privé.
 
@@ -498,5 +505,4 @@ Un value object qui porte une règle (comme `Capacity`) a son propre fichier de 
 - Suppression d'une salle qui a des occupations actives futures : autorisée ?
 - Mise à jour d'un site : le fuseau horaire est-il modifiable alors que des occupations existent ?
 - `CLOSED` et `MAINTENANCE` : différence de comportement au-delà de l'exclusion des disponibilités ?
-- Disponibilités (§4.4) : query interne vers `reservation`, ou projection locale alimentée par les événements ?
 - Contenu exact de la réponse d'une salle pour le rôle `SERVICE`.
