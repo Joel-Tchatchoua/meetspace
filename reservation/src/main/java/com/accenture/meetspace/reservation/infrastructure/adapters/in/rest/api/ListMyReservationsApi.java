@@ -35,7 +35,7 @@ public interface ListMyReservationsApi {
     @ApiResponse(responseCode = "400", description = "INVALID_REQUEST")
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED")
     @PaginationParameters
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @GetMapping(version = "v1", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<PageResponse<ReservationSummary>> listMyReservations(
             @Parameter(hidden = true) @RequestAttribute(name = AuthenticatedUser.ID_ATTRIBUTE, required = false)

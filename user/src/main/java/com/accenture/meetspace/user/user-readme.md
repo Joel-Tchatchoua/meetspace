@@ -96,6 +96,7 @@ Règles de statut et de rôle :
 - Les rôles sont vérifiés sur chaque endpoint avec `@PreAuthorize`.
 - L'inscription, la connexion, la déconnexion et la santé sont publiques. Tout le reste exige un token valide.
 - Un utilisateur désactivé reçoit `403` sur tout endpoint, même si son token est encore valide.
+- Un token de service (rôle `SERVICE`) n'a pas de profil : le filtre le laisse passer sans identifiant d'appelant, et les endpoints qui agissent pour une personne (`/profile`) exigent `EMPLOYEE` ou `ADMIN`, donc le refusent en `403 ACCESS_DENIED`.
 - Les secrets sont lus uniquement dans des variables d'environnement.
 
 ## 6. Erreurs
@@ -125,17 +126,20 @@ Le module n'appelle directement que `bootstrap`. Les échanges avec les autres m
 |---|---|
 | Vérifier qu'un site par défaut existe | Port `SiteCatalog`, branché sur `GetSiteQuery` du module `room` dans `bootstrap-app` |
 | Annuler les réservations à venir d'un utilisateur désactivé | Événement `user.deactivated`, consommé par `reservation` |
+| Faire connaître les utilisateurs aux services room et reservation (identité de l'appelant, comptes désactivés) | Événements `user.registered`, `user.activated`, `user.deactivated`, projetés par le socle (`bootstrap-readme` §10) |
 | Vérifier que les invités existent et sont actifs, afficher les noms d'utilisateur | Queries internes `FindUserByUsernameQuery` et `FindUsernamesQuery`, appelées par l'adaptateur `UserProfileDirectory` de `bootstrap-app` |
 
-### Événement publié : `user.deactivated`
+### Événements publiés
 
-| Champ | Valeur |
-|---|---|
-| Type, version | `user.deactivated`, v1 |
-| Entité | `user`, identifiant = l'utilisateur désactivé |
-| Payload | `userId`, `deactivatedBy` (l'administrateur) |
+Tous ont l'entité `user` (identifiant = l'utilisateur concerné), la version 1, et portent `userId` et `username` : un consommateur reconstruit l'état de l'utilisateur à partir de n'importe lequel, quel que soit l'ordre d'arrivée.
 
-`User` est un `AggregateRoot` : `deactivate(actorId, now)` enregistre `UserDeactivated`, que le handler publie par `DomainEventPublisher`. L'outbox l'écrit dans la **même transaction** que le changement de statut ; `UserDeactivatedTranslator` fixe le contrat externe. Une réactivation ne publie rien.
+| Type | Émis par | Payload |
+|---|---|---|
+| `user.registered` | `User.create(…, now)` : inscription d'un employé, création de l'admin initial | `userId`, `username` |
+| `user.activated` | `User.activate(now)`, seulement si le compte était désactivé | `userId`, `username` |
+| `user.deactivated` | `User.deactivate(actorId, now)`, seulement si le compte était actif | `userId`, `username`, `deactivatedBy` (l'administrateur) |
+
+`User` est un `AggregateRoot` : il enregistre l'événement, le handler le publie par `DomainEventPublisher`, et l'outbox l'écrit dans la **même transaction** que le changement d'état. Les `*Translator` fixent le contrat externe. `username` a été ajouté à `user.deactivated` sans changer de version : c'est un ajout, et les consommateurs ignorent les champs inconnus.
 
 ### Queries internes
 
@@ -154,7 +158,7 @@ Scénarios minimaux du cahier des charges :
 - **Profil** : lecture, mise à jour partielle qui laisse les autres champs inchangés.
 - **Administration** : les filtres fonctionnent, un employé n'accède pas aux endpoints d'administration, désactiver un utilisateur annule ses réservations, un utilisateur désactivé est bloqué, le dernier administrateur ne peut pas être rétrogradé.
 
-La désactivation est testée en deux temps : le module `user` vérifie que `user.deactivated` est dans l'outbox (et n'y est pas si Keycloak échoue), et `bootstrap-app` vérifie le flux complet jusqu'à l'annulation des réservations.
+La désactivation est testée en deux temps : le module `user` vérifie que `user.deactivated` est dans l'outbox (et n'y est pas si Keycloak échoue), et `bootstrap-app` vérifie le flux complet jusqu'à l'annulation des réservations. L'inscription et la réactivation sont vérifiées de la même façon dans l'outbox (`user.registered`, `user.activated`).
 
 Les tests utilisent des JWT de test qui imitent ceux de Keycloak. Les appels à Keycloak et aux autres modules passent par des ports, remplacés par des stubs en mémoire dans les tests unitaires.
 

@@ -7,10 +7,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import tools.jackson.databind.JsonNode;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 @UserE2ETest
 @DisplayName("POST /api/v1/auth/register")
@@ -21,6 +25,9 @@ class RegisterE2ETest {
 
     @Autowired
     UserFixtures fixtures;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private static Map<String, String> jsmith() {
         var body = new HashMap<String, String>();
@@ -49,6 +56,24 @@ class RegisterE2ETest {
                 .expectHeader().exists("Location")
                 .expectBody()
                 .jsonPath("$.userId").isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("announces the registration through the outbox, in the same transaction")
+    void announcesTheRegistration() {
+        var userId = register(jsmith())
+                .expectStatus().isCreated()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody()
+                .get("userId").asString();
+
+        assertThat(jdbc.queryForMap("select event_type, entity_type, payload from outbox_events where entity_id = ?",
+                userId))
+                .containsEntry("event_type", "user.registered")
+                .containsEntry("entity_type", "user")
+                .hasEntrySatisfying("payload", payload -> assertThat((String) payload).contains(userId)
+                        .contains("jsmith"));
     }
 
     @Nested

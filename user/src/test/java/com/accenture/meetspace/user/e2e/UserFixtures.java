@@ -73,6 +73,10 @@ class UserFixtures {
         return bearer(jwts.employee(username));
     }
 
+    String serviceBearer(String clientName) {
+        return bearer(jwts.service(clientName));
+    }
+
     String expiredBearer(String username) {
         return bearer(jwts.expired(username));
     }

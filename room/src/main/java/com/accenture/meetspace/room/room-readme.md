@@ -101,7 +101,7 @@ L'inbox générique de `bootstrap-core` (table `processed_events`, clé `(event_
 - Contrôle par endpoint avec `@PreAuthorize`.
 - Seuls les endpoints de health sont publics ; tous les autres exigent un token valide.
 
-> **Sécurité.** Tout endpoint exige un token Keycloak valide (`401 UNAUTHENTICATED` sinon, émis par la chaîne de sécurité avec le service `meetspace`). La lecture des sites et des salles est ouverte à tout utilisateur connecté, y compris le rôle `SERVICE`. Toute écriture exige `ADMIN` (`@PreAuthorize`, sinon `403 ACCESS_DENIED`). Dans le monolithe, `AuthenticatedUserFilter` du module `user` bloque aussi les comptes désactivés ou sans profil (`403`).
+> **Sécurité.** Tout endpoint exige un token Keycloak valide (`401 UNAUTHENTICATED` sinon, émis par la chaîne de sécurité avec le service `meetspace`). La lecture des sites et des salles est ouverte à tout utilisateur connecté, y compris le rôle `SERVICE`. Toute écriture exige `ADMIN` (`@PreAuthorize`, sinon `403 ACCESS_DENIED`). Dans le monolithe, `AuthenticatedUserFilter` du module `user` bloque aussi les comptes désactivés ou sans profil (`403`) ; dans room-service, c'est `ProjectedUserFilter` du socle, à partir de la projection `known_users` (`bootstrap-readme` §10).
 
 ## 4. API
 

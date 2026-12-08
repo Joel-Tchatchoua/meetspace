@@ -1,7 +1,9 @@
 package com.accenture.meetspace.user.profile.domain.entities;
 
 import com.accenture.meetspace.bootstrap.domain.AggregateRoot;
+import com.accenture.meetspace.user.profile.domain.events.UserActivated;
 import com.accenture.meetspace.user.profile.domain.events.UserDeactivated;
+import com.accenture.meetspace.user.profile.domain.events.UserRegistered;
 import com.accenture.meetspace.user.profile.domain.exceptions.CannotDeactivateOwnAccountException;
 
 import java.time.Instant;
@@ -35,8 +37,10 @@ public final class User extends AggregateRoot {
     }
 
     static User create(UUID id, UUID keycloakUserId, String username, String email, String firstName,
-                       String lastName) {
-        return new User(id, keycloakUserId, username, email, firstName, lastName);
+                       String lastName, Instant now) {
+        var user = new User(id, keycloakUserId, username, email, firstName, lastName);
+        user.record(new UserRegistered(UUID.randomUUID(), now, id, username));
+        return user;
     }
 
     public static User restore(Snapshot snapshot) {
@@ -58,11 +62,12 @@ public final class User extends AggregateRoot {
         this.defaultSiteId = defaultSiteId != null ? defaultSiteId : this.defaultSiteId;
     }
 
-    public boolean activate() {
+    public boolean activate(Instant now) {
         if (active) {
             return false;
         }
         active = true;
+        record(new UserActivated(UUID.randomUUID(), now, id, username));
         return true;
     }
 
@@ -74,7 +79,7 @@ public final class User extends AggregateRoot {
             return false;
         }
         active = false;
-        record(new UserDeactivated(UUID.randomUUID(), now, id, actorId));
+        record(new UserDeactivated(UUID.randomUUID(), now, id, username, actorId));
         return true;
     }
 

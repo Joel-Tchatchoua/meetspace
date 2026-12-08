@@ -46,12 +46,12 @@ class JpaUserRepositoryTest {
 
     private static Employee employee(String username) {
         return Employee.create(UUID.randomUUID(), UUID.randomUUID(), username, username + "@accenture.com", "John",
-                "Smith");
+                "Smith", Instant.now());
     }
 
     private static Admin admin(String username) {
         return Admin.create(UUID.randomUUID(), UUID.randomUUID(), username, username + "@accenture.com", "John",
-                "Smith");
+                "Smith", Instant.now());
     }
 
     @Nested
@@ -217,7 +217,7 @@ class JpaUserRepositoryTest {
         void forAUsernameAlreadyTaken() {
             repository.save(employee("jsmith"));
             var sameUsername = Employee.create(UUID.randomUUID(), UUID.randomUUID(), "jsmith", "other@accenture.com",
-                    "Jane", "Smith");
+                    "Jane", "Smith", Instant.now());
 
             assertThatThrownBy(() -> repository.save(sameUsername))
                     .isInstanceOf(DataIntegrityViolationException.class);
@@ -228,7 +228,7 @@ class JpaUserRepositoryTest {
         void forAnEmailAlreadyTaken() {
             repository.save(employee("jsmith"));
             var sameEmail = Employee.create(UUID.randomUUID(), UUID.randomUUID(), "jane", "jsmith@accenture.com",
-                    "Jane", "Smith");
+                    "Jane", "Smith", Instant.now());
 
             assertThatThrownBy(() -> repository.save(sameEmail))
                     .isInstanceOf(DataIntegrityViolationException.class);
@@ -239,9 +239,9 @@ class JpaUserRepositoryTest {
         void forAKeycloakUserAlreadyLinked() {
             var keycloakUserId = UUID.randomUUID();
             repository.save(Employee.create(UUID.randomUUID(), keycloakUserId, "jsmith", "jsmith@accenture.com",
-                    "John", "Smith"));
+                    "John", "Smith", Instant.now()));
             var sameKeycloakUser = Employee.create(UUID.randomUUID(), keycloakUserId, "jane", "jane@accenture.com",
-                    "Jane", "Smith");
+                    "Jane", "Smith", Instant.now());
 
             assertThatThrownBy(() -> repository.save(sameKeycloakUser))
                     .isInstanceOf(DataIntegrityViolationException.class);

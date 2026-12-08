@@ -55,7 +55,8 @@ class ListUsersTest {
         private UUID akumar;
 
         private UUID registered(String username) {
-            return new RegisterEmployeeCommandHandler(users, identityProvider).handle(new RegisterEmployeeCommand(
+            return new RegisterEmployeeCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC()).handle(new RegisterEmployeeCommand(
                     UUID.randomUUID(), username, username + "@accenture.com", "Passw0rd!", "John", "Smith")).userId();
         }
 
@@ -67,7 +68,8 @@ class ListUsersTest {
                     .handle(new ChangeUserRoleCommand(jsmith, RoleEnum.ADMIN));
             new UpdateProfileCommandHandler(users, new InMemorySiteCatalog())
                     .handle(new UpdateProfileCommand(jsmith, null, null, "Engineering", null, null));
-            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryDomainEventPublisher(), Clock.systemUTC())
+            new ChangeUserStatusCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC())
                     .handle(new ChangeUserStatusCommand(jsmith, akumar, false));
         }
 

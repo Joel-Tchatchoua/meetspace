@@ -36,7 +36,7 @@ public interface TransferReservationApi {
     @ApiResponse(responseCode = "409", description = "RESERVATION_NOT_CONFIRMED, TRANSFER_TO_SELF, USER_INACTIVE, "
             + "NEW_ORGANIZER_BUSY, DAILY_QUOTA_EXCEEDED, CAPACITY_EXCEEDED, CONCURRENT_UPDATE")
     @ApiResponse(responseCode = "503", description = "ROOM_SERVICE_UNAVAILABLE, USER_SERVICE_UNAVAILABLE")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @PostMapping(path = "/{id}/transfer", version = "v1", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReservationView> transferReservation(

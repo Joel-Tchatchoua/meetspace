@@ -29,7 +29,7 @@ public interface GetReservationApi {
     @ApiResponse(responseCode = "400", description = "INVALID_REQUEST")
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED")
     @ApiResponse(responseCode = "404", description = "RESERVATION_NOT_FOUND")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @GetMapping(path = "/{id}", version = "v1", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReservationView> getReservation(
             @Parameter(hidden = true) @RequestAttribute(name = AuthenticatedUser.ID_ATTRIBUTE, required = false)

@@ -53,7 +53,8 @@ class SearchDirectoryTest {
         private final SearchDirectoryQueryHandler handler = new SearchDirectoryQueryHandler(users);
 
         private UUID registered(String username, String firstName, String lastName) {
-            return new RegisterEmployeeCommandHandler(users, identityProvider).handle(new RegisterEmployeeCommand(
+            return new RegisterEmployeeCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC()).handle(new RegisterEmployeeCommand(
                     UUID.randomUUID(), username, username + "@accenture.com", "Passw0rd!", firstName, lastName))
                     .userId();
         }
@@ -79,7 +80,8 @@ class SearchDirectoryTest {
         @DisplayName("leaves deactivated users out")
         void leavesDeactivatedUsersOut() {
             var userId = registered("jsmith", "John", "Smith");
-            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryDomainEventPublisher(), Clock.systemUTC())
+            new ChangeUserStatusCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC())
                     .handle(new ChangeUserStatusCommand(UUID.randomUUID(), userId, false));
 
             assertThat(usernames("John")).isEmpty();

@@ -1,7 +1,10 @@
 package com.accenture.meetspace.user.profile.domain.entities;
 
+import com.accenture.meetspace.bootstrap.domain.DomainEvent;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class Employee {
@@ -18,8 +21,8 @@ public final class Employee {
     }
 
     public static Employee create(UUID id, UUID keycloakUserId, String username, String email, String firstName,
-                                  String lastName) {
-        return new Employee(User.create(id, keycloakUserId, username, email, firstName, lastName));
+                                  String lastName, Instant now) {
+        return new Employee(User.create(id, keycloakUserId, username, email, firstName, lastName, now));
     }
 
     public static Employee restore(Snapshot snapshot) {
@@ -32,6 +35,10 @@ public final class Employee {
 
     public Admin promote() {
         return Admin.from(user);
+    }
+
+    public List<DomainEvent> pullDomainEvents() {
+        return user.pullDomainEvents();
     }
 
     public Snapshot snapshot() {

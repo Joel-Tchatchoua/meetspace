@@ -23,7 +23,7 @@ public interface GetProfileApi {
     @ApiResponse(responseCode = "200", description = "My profile")
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED")
     @ApiResponse(responseCode = "403", description = "ACCOUNT_DISABLED")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @GetMapping(version = "v1", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<UserView> getProfile(
             @Parameter(hidden = true) @RequestAttribute(name = AuthenticatedUser.ID_ATTRIBUTE, required = false)

@@ -32,7 +32,7 @@ public interface CheckInApi {
     @ApiResponse(responseCode = "404", description = "RESERVATION_NOT_FOUND")
     @ApiResponse(responseCode = "409", description = "RESERVATION_NOT_CONFIRMED, CHECK_IN_WINDOW_NOT_OPEN, "
             + "CHECK_IN_WINDOW_CLOSED, CONCURRENT_UPDATE")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @PostMapping(path = "/{id}/check-in", version = "v1", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReservationView> checkIn(
             @Parameter(hidden = true) @RequestAttribute(name = AuthenticatedUser.ID_ATTRIBUTE, required = false)

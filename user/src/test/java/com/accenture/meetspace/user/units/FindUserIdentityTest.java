@@ -8,11 +8,13 @@ import com.accenture.meetspace.user.profile.application.usecases.query.identity.
 import com.accenture.meetspace.user.profile.application.usecases.query.identity.FindUsernamesQuery;
 import com.accenture.meetspace.user.profile.application.usecases.query.identity.FindUsernamesQueryHandler;
 import com.accenture.meetspace.user.profile.application.usecases.query.identity.UserIdentity;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
@@ -28,7 +30,8 @@ class FindUserIdentityTest {
     private final InMemoryUserRepository users = new InMemoryUserRepository();
 
     private UUID registered(String username) {
-        return new RegisterEmployeeCommandHandler(users, new InMemoryIdentityProvider()).handle(
+        return new RegisterEmployeeCommandHandler(users, new InMemoryIdentityProvider(),
+                new InMemoryDomainEventPublisher(), Clock.systemUTC()).handle(
                 new RegisterEmployeeCommand(UUID.randomUUID(), username, username + "@accenture.com", "Passw0rd!",
                         "John", "Smith")).userId();
     }

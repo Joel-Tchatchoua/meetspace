@@ -1,8 +1,11 @@
 package com.accenture.meetspace.user.profile.domain.entities;
 
+import com.accenture.meetspace.bootstrap.domain.DomainEvent;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
 import com.accenture.meetspace.user.profile.domain.exceptions.LastActiveAdminException;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class Admin {
@@ -19,8 +22,8 @@ public final class Admin {
     }
 
     public static Admin create(UUID id, UUID keycloakUserId, String username, String email, String firstName,
-                               String lastName) {
-        return new Admin(User.create(id, keycloakUserId, username, email, firstName, lastName));
+                               String lastName, Instant now) {
+        return new Admin(User.create(id, keycloakUserId, username, email, firstName, lastName, now));
     }
 
     public static Admin restore(Snapshot snapshot) {
@@ -36,6 +39,10 @@ public final class Admin {
             throw new LastActiveAdminException();
         }
         return Employee.from(user);
+    }
+
+    public List<DomainEvent> pullDomainEvents() {
+        return user.pullDomainEvents();
     }
 
     public Snapshot snapshot() {

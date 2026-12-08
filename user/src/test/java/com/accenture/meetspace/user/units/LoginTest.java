@@ -74,7 +74,8 @@ class LoginTest {
 
         private UUID registeredJsmith() {
             identityProvider.accept("jsmith", PASSWORD, TOKENS);
-            return new RegisterEmployeeCommandHandler(users, identityProvider).handle(new RegisterEmployeeCommand(
+            return new RegisterEmployeeCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC()).handle(new RegisterEmployeeCommand(
                     UUID.randomUUID(), "jsmith", "jsmith@accenture.com", PASSWORD, "John", "Smith")).userId();
         }
 
@@ -114,7 +115,8 @@ class LoginTest {
         @DisplayName("fails for a deactivated user, without asking for tokens")
         void failsForADeactivatedUser() {
             var userId = registeredJsmith();
-            new ChangeUserStatusCommandHandler(users, identityProvider, new InMemoryDomainEventPublisher(), Clock.systemUTC())
+            new ChangeUserStatusCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC())
                     .handle(new ChangeUserStatusCommand(UUID.randomUUID(), userId, false));
 
             assertThatThrownBy(() -> handler.handle(new LoginCommand("jsmith", PASSWORD)))

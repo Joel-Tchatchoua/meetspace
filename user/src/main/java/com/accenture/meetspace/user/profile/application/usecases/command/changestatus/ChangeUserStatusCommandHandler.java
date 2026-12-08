@@ -40,8 +40,9 @@ public class ChangeUserStatusCommandHandler
     }
 
     private void activate(User user) {
-        if (user.activate()) {
+        if (user.activate(clock.instant())) {
             userRepository.save(user);
+            eventPublisher.publish(user.pullDomainEvents());
             try {
                 identityProvider.enableUser(user.snapshot().keycloakUserId());
             } catch (IdentityProviderException e) {

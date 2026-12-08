@@ -97,6 +97,10 @@ class ReservationFixtures {
         return "Bearer " + (ADMIN.equals(username) ? jwts.admin(username) : jwts.employee(username));
     }
 
+    String serviceBearer(String clientName) {
+        return "Bearer " + jwts.service(clientName);
+    }
+
     static Map<String, Object> booking(RoomDetails room, LocalDate date, String start, String end,
                                        String... invitees) {
         var body = new HashMap<String, Object>();

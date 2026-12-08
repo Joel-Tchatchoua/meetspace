@@ -6,9 +6,12 @@ import com.accenture.meetspace.user.auth.application.usecases.command.register.R
 import com.accenture.meetspace.user.profile.application.usecases.command.createinitialadmin.CreateInitialAdminCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.createinitialadmin.CreateInitialAdminCommandHandler;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
+import com.accenture.meetspace.user.profile.domain.events.UserRegistered;
 import com.accenture.meetspace.user.profile.domain.exceptions.InitialAdminNotFoundException;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
+import com.accenture.meetspace.user.units.stubs.MutableClock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -16,6 +19,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("Create initial admin")
 class CreateInitialAdminTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-02T06:00:00Z");
 
     @Nested
     @DisplayName("command")
@@ -45,8 +52,9 @@ class CreateInitialAdminTest {
 
         private final InMemoryUserRepository users = new InMemoryUserRepository();
         private final InMemoryIdentityProvider identityProvider = new InMemoryIdentityProvider();
-        private final CreateInitialAdminCommandHandler handler =
-                new CreateInitialAdminCommandHandler(users, identityProvider);
+        private final InMemoryDomainEventPublisher events = new InMemoryDomainEventPublisher();
+        private final CreateInitialAdminCommandHandler handler = new CreateInitialAdminCommandHandler(users,
+                identityProvider, events, new MutableClock(NOW));
 
         @Test
         @DisplayName("creates an active admin from the Keycloak account")
@@ -67,14 +75,33 @@ class CreateInitialAdminTest {
         }
 
         @Test
+        @DisplayName("publishes that the admin registered")
+        void publishesThatTheAdminRegistered() {
+            identityProvider.addExisting("root", "root@meetspace.local", "MeetSpace", "Admin");
+
+            var response = handler.handle(new CreateInitialAdminCommand("root"));
+
+            assertThat(events.published())
+                    .singleElement()
+                    .isInstanceOfSatisfying(UserRegistered.class, registered -> {
+                        assertThat(registered.userId()).isEqualTo(response.userId());
+                        assertThat(registered.username()).isEqualTo("root");
+                        assertThat(registered.occurredOn()).isEqualTo(NOW);
+                    });
+        }
+
+        @Test
         @DisplayName("keeps the existing profile on the next start")
         void keepsTheExistingProfileOnTheNextStart() {
             identityProvider.addExisting("root", "root@meetspace.local", "MeetSpace", "Admin");
             var first = handler.handle(new CreateInitialAdminCommand("root"));
 
+            events.clear();
+
             var second = handler.handle(new CreateInitialAdminCommand("root"));
 
             assertThat(second.created()).isFalse();
+            assertThat(events.published()).isEmpty();
             assertThat(second.userId()).isEqualTo(first.userId());
             assertThat(users.count()).isEqualTo(1);
         }
@@ -82,7 +109,8 @@ class CreateInitialAdminTest {
         @Test
         @DisplayName("keeps a profile registered with the same username")
         void keepsAProfileRegisteredWithTheSameUsername() {
-            var userId = new RegisterEmployeeCommandHandler(users, identityProvider).handle(new RegisterEmployeeCommand(
+            var userId = new RegisterEmployeeCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC()).handle(new RegisterEmployeeCommand(
                     UUID.randomUUID(), "root", "root@meetspace.local", "Passw0rd!", "John", "Smith")).userId();
 
             var response = handler.handle(new CreateInitialAdminCommand("root"));

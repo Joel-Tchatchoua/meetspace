@@ -48,6 +48,15 @@ class GetProfileE2ETest {
                 .jsonPath("$.service").isEqualTo("meetspace");
     }
 
+    @Test
+    @DisplayName("rejects a service token, which acts for no person, with 403")
+    void rejectsAServiceToken() {
+        profile(fixtures.serviceBearer("reservation-service"))
+                .expectStatus().isForbidden()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("ACCESS_DENIED");
+    }
+
     @Nested
     @DisplayName("rejects with 401")
     class Unauthenticated {

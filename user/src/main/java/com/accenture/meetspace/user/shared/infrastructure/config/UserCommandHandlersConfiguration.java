@@ -36,9 +36,10 @@ public class UserCommandHandlersConfiguration {
 
     @Bean
     CommandHandlerRegistration<RegisterEmployeeCommand, RegisterEmployeeResponse> registerEmployee(
-            UserRepository userRepository, IdentityProvider identityProvider) {
+            UserRepository userRepository, IdentityProvider identityProvider, DomainEventPublisher eventPublisher,
+            Clock clock) {
         return new CommandHandlerRegistration<>(RegisterEmployeeCommand.class,
-                new RegisterEmployeeCommandHandler(userRepository, identityProvider));
+                new RegisterEmployeeCommandHandler(userRepository, identityProvider, eventPublisher, clock));
     }
 
     @Bean
@@ -55,9 +56,10 @@ public class UserCommandHandlersConfiguration {
 
     @Bean
     CommandHandlerRegistration<CreateInitialAdminCommand, CreateInitialAdminResponse> createInitialAdmin(
-            UserRepository userRepository, IdentityProvider identityProvider) {
+            UserRepository userRepository, IdentityProvider identityProvider, DomainEventPublisher eventPublisher,
+            Clock clock) {
         return new CommandHandlerRegistration<>(CreateInitialAdminCommand.class,
-                new CreateInitialAdminCommandHandler(userRepository, identityProvider));
+                new CreateInitialAdminCommandHandler(userRepository, identityProvider, eventPublisher, clock));
     }
 
     @Bean

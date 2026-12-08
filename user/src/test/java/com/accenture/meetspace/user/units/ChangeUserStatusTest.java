@@ -7,6 +7,7 @@ import com.accenture.meetspace.user.profile.application.port.out.identity.Identi
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommand;
 import com.accenture.meetspace.user.profile.application.usecases.command.changestatus.ChangeUserStatusCommandHandler;
+import com.accenture.meetspace.user.profile.domain.events.UserActivated;
 import com.accenture.meetspace.user.profile.domain.events.UserDeactivated;
 import com.accenture.meetspace.user.profile.domain.exceptions.CannotDeactivateOwnAccountException;
 import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -69,7 +71,8 @@ class ChangeUserStatusTest {
 
         @BeforeEach
         void givenARegisteredUser() {
-            userId = new RegisterEmployeeCommandHandler(users, identityProvider).handle(new RegisterEmployeeCommand(
+            userId = new RegisterEmployeeCommandHandler(users, identityProvider,
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC()).handle(new RegisterEmployeeCommand(
                     UUID.randomUUID(), "jsmith", "jsmith@accenture.com", "Passw0rd!", "John", "Smith")).userId();
             keycloakUserId = identityProvider.createdUsers().getFirst().keycloakUserId();
         }
@@ -104,6 +107,7 @@ class ChangeUserStatusTest {
                 assertThat(events.published()).singleElement()
                         .isInstanceOfSatisfying(UserDeactivated.class, event -> {
                             assertThat(event.userId()).isEqualTo(userId);
+                            assertThat(event.username()).isEqualTo("jsmith");
                             assertThat(event.deactivatedBy()).isEqualTo(ADMIN_ID);
                             assertThat(event.occurredOn()).isEqualTo(NOW);
                             assertThat(event.eventId()).isNotNull();
@@ -129,6 +133,7 @@ class ChangeUserStatusTest {
             @BeforeEach
             void givenADeactivatedUser() {
                 handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, false));
+                events.clear();
             }
 
             @Test
@@ -142,6 +147,20 @@ class ChangeUserStatusTest {
             }
 
             @Test
+            @DisplayName("announcing it, so that other modules can react")
+            void announcingIt() {
+                handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, true));
+
+                assertThat(events.published()).singleElement()
+                        .isInstanceOfSatisfying(UserActivated.class, event -> {
+                            assertThat(event.userId()).isEqualTo(userId);
+                            assertThat(event.username()).isEqualTo("jsmith");
+                            assertThat(event.occurredOn()).isEqualTo(NOW);
+                            assertThat(event.eventId()).isNotNull();
+                        });
+            }
+
+            @Test
             @DisplayName("only once when already active")
             void onlyOnceWhenAlreadyActive() {
                 handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, true));
@@ -149,6 +168,7 @@ class ChangeUserStatusTest {
                 handler.handle(new ChangeUserStatusCommand(ADMIN_ID, userId, true));
 
                 assertThat(identityProvider.enabledUsers()).hasSize(1);
+                assertThat(events.published()).hasSize(1);
             }
         }
 

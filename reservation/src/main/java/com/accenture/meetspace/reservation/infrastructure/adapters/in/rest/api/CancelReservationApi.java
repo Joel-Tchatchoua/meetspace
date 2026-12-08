@@ -34,7 +34,7 @@ public interface CancelReservationApi {
     @ApiResponse(responseCode = "403", description = "NOT_ORGANIZER")
     @ApiResponse(responseCode = "404", description = "RESERVATION_NOT_FOUND")
     @ApiResponse(responseCode = "409", description = "RESERVATION_NOT_CONFIRMED, CONCURRENT_UPDATE")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @DeleteMapping(path = "/{id}", version = "v1", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReservationView> cancelReservation(
             @Parameter(hidden = true) @RequestAttribute(name = AuthenticatedUser.ID_ATTRIBUTE, required = false)

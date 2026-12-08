@@ -22,9 +22,9 @@ public class UserDeactivatedTranslator implements IntegrationEventTranslator<Use
     @Override
     public IntegrationEvent translate(UserDeactivated event) {
         return new IntegrationEvent(event.eventId(), EVENT_TYPE, SCHEMA_VERSION, ENTITY_TYPE, event.userId(),
-                event.occurredOn(), new Payload(event.userId(), event.deactivatedBy()));
+                event.occurredOn(), new Payload(event.userId(), event.username(), event.deactivatedBy()));
     }
 
-    public record Payload(UUID userId, UUID deactivatedBy) {
+    public record Payload(UUID userId, String username, UUID deactivatedBy) {
     }
 }

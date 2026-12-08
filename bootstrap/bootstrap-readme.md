@@ -34,7 +34,8 @@ Règle de dépendance : un module métier ne dépend que de `bootstrap-core` (et
 
 - Erreurs au format **Problem Details (RFC 9457)** : `ProblemDetailsExceptionHandler` fait la traduction générique ; chaque module l'étend pour ses propres exceptions et y met son nom de service. Un paramètre de requête obligatoire absent donne `400 INVALID_REQUEST` avec `errors: [{field: <paramètre>, message: "is required"}]`.
 - Les rôles sont lus dans `realm_access.roles` du JWT Keycloak, le nom d'utilisateur dans `preferred_username`.
-- `AuthenticatedUser.ID_ATTRIBUTE` : attribut de requête où le module `user` range l'identifiant du profil de l'appelant ; les autres modules le lisent avec `@RequestAttribute` et ne connaissent jamais Keycloak.
+- `AuthenticatedUser.ID_ATTRIBUTE` : attribut de requête où le filtre d'authentification range l'identifiant du profil de l'appelant ; les autres modules le lisent avec `@RequestAttribute` et ne connaissent jamais Keycloak. Le filtre est `AuthenticatedUserFilter` (module `user`) dans le monolithe et dans user-service, `ProjectedUserFilter` (§10) dans room-service et reservation-service.
+- Un token de service (rôle `SERVICE`, `AuthenticatedUser.isService`) passe les deux filtres sans profil et sans identifiant. Un endpoint qui agit pour une personne exige donc `hasAnyRole('EMPLOYEE', 'ADMIN')` plutôt que `isAuthenticated()`.
 - Les API sont versionnées par chemin (`/api/v1/...`).
 
 ## 4. Publier un événement : l'outbox
@@ -181,7 +182,18 @@ outbox relay reservation.created ── enfant du contexte stocké
 
 **Non retenu** : les spans JDBC (`datasource-micrometer`), jugés trop volumineux pour leur valeur à ce stade.
 
-## 10. Tests
+## 10. Utilisateurs connus d'un service : la projection `known_users`
+
+room-service et reservation-service n'ont pas la table `users`. Pour identifier l'appelant et refuser un compte désactivé (§5.2 du cahier des charges) sans appeler user-service à chaque requête, ils tiennent une copie locale alimentée par les événements `user.*`.
+
+- **Activation** : une seule propriété, `meetspace.users-projection.queue` (par exemple `room.user-events`). Sans elle, rien n'existe : ni table, ni consommateur, ni filtre. Le monolithe et user-service ne la définissent pas.
+- **Table** : `known_users (id, username, active, last_sequence)`, migration `V10` rangée dans `db/projection/users`, ajoutée aux emplacements Flyway par un `FlywayConfigurationCustomizer` seulement quand la projection est active.
+- **Consommation** : `KnownUserHandler` traite `user.registered`, `user.activated` (actif) et `user.deactivated` (inactif) sur la queue configurée, avec l'inbox, la DLQ et le consommateur unique du §5. Chaque événement porte `userId` et `username` : il écrit l'état complet par un upsert gardé par `last_sequence`. Un événement plus ancien que l'état connu est ignoré, et un rejeu dans le désordre (après une DLQ) converge.
+- **Filtre** : `ProjectedUserFilter` répond comme `AuthenticatedUserFilter` : `403 PROFILE_NOT_FOUND` pour un utilisateur inconnu, `403 ACCOUNT_DISABLED` pour un compte désactivé, sinon il pose `AuthenticatedUser.ID_ATTRIBUTE`. Un token de service passe sans profil.
+- **Limite** : un compte tout juste inscrit est inconnu du service pendant le temps de propagation de l'événement (quelques millisecondes en local).
+- **Tests** : `UsersProjectionE2ETest` (module room) démarre une base dédiée, consomme des événements réels et appelle des endpoints : enregistré, inconnu, désactivé puis réactivé, événement en retard, désactivation reçue avant l'inscription, doublon, message illisible en DLQ, token de service.
+
+## 11. Tests
 
 | Outil | Usage |
 |---|---|

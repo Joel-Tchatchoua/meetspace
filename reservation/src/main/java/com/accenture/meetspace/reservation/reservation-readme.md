@@ -90,7 +90,7 @@ Les seuils sont configurables sous `meetspace.reservation.booking.*` et `meetspa
 
 ## 5. API et sécurité
 
-Toutes les routes exigent un token valide. L'identité de l'appelant arrive comme UUID de profil (`AuthenticatedUser.ID_ATTRIBUTE`, posé par le module `user`). Les droits fins (organisateur, invité) sont vérifiés par le domaine ; seul le rôle admin est porté par `@PreAuthorize`.
+Toutes les routes agissent pour une personne et exigent un token `EMPLOYEE` ou `ADMIN` (`@PreAuthorize`) ; un token de service reçoit `403 ACCESS_DENIED`. L'identité de l'appelant arrive comme UUID de profil (`AuthenticatedUser.ID_ATTRIBUTE`, posé par le module `user` dans le monolithe, par la projection `known_users` du socle dans reservation-service). Les droits fins (organisateur, invité) sont vérifiés par le domaine.
 
 | Méthode et route | Accès | Effet |
 |---|---|---|
@@ -141,7 +141,7 @@ Consommateurs connus : le module `room` lit les 6 types sur sa queue `room.reser
 
 ## 7. Événement consommé : `user.deactivated`
 
-Quand un administrateur désactive un utilisateur, le module `user` publie `user.deactivated` (`userId`, `deactivatedBy`). Le module `reservation` :
+Quand un administrateur désactive un utilisateur, le module `user` publie `user.deactivated` (`userId`, `username`, `deactivatedBy` ; les champs inconnus sont ignorés). Le module `reservation` :
 
 1. le reçoit sur sa queue `reservation.user-deactivated` (consommateur unique actif, donc ordre préservé) ;
 2. `UserDeactivatedHandler` envoie `CancelUpcomingReservationsCommand(organizerId, administratorId)` sur le bus ;

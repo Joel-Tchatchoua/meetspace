@@ -8,6 +8,7 @@ import com.accenture.meetspace.user.profile.application.usecases.command.updatep
 import com.accenture.meetspace.user.profile.domain.entities.User;
 import com.accenture.meetspace.user.profile.domain.exceptions.DefaultSiteNotFoundException;
 import com.accenture.meetspace.user.profile.domain.exceptions.UserNotFoundException;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
 import com.accenture.meetspace.user.units.stubs.InMemorySiteCatalog;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,7 +74,8 @@ class UpdateProfileTest {
         @BeforeEach
         void givenARegisteredUser() {
             sites.add(SITE_ID);
-            userId = new RegisterEmployeeCommandHandler(users, new InMemoryIdentityProvider())
+            userId = new RegisterEmployeeCommandHandler(users, new InMemoryIdentityProvider(),
+                    new InMemoryDomainEventPublisher(), Clock.systemUTC())
                     .handle(new RegisterEmployeeCommand(UUID.randomUUID(), "jsmith", "jsmith@accenture.com",
                             "Passw0rd!", "John", "Smith"))
                     .userId();

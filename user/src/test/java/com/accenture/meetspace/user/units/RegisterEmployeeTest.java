@@ -8,9 +8,12 @@ import com.accenture.meetspace.user.auth.domain.exceptions.UsernameAlreadyTakenE
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityOperation;
 import com.accenture.meetspace.user.profile.application.port.out.identity.IdentityProviderException;
 import com.accenture.meetspace.user.profile.domain.enums.RoleEnum;
+import com.accenture.meetspace.user.profile.domain.events.UserRegistered;
 import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
+import com.accenture.meetspace.user.units.stubs.InMemoryDomainEventPublisher;
 import com.accenture.meetspace.user.units.stubs.InMemoryIdentityProvider;
 import com.accenture.meetspace.user.units.stubs.InMemoryUserRepository;
+import com.accenture.meetspace.user.units.stubs.MutableClock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -18,6 +21,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +33,7 @@ class RegisterEmployeeTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
     private static final String STRONG_PASSWORD = "Passw0rd!";
+    private static final Instant NOW = Instant.parse("2026-11-02T06:00:00Z");
 
     private static RegisterEmployeeCommand jsmith(UUID userId) {
         return new RegisterEmployeeCommand(
@@ -124,8 +130,9 @@ class RegisterEmployeeTest {
 
         private final InMemoryUserRepository userRepository = new InMemoryUserRepository();
         private final InMemoryIdentityProvider identityProvider = new InMemoryIdentityProvider();
-        private final RegisterEmployeeCommandHandler handler =
-                new RegisterEmployeeCommandHandler(userRepository, identityProvider);
+        private final InMemoryDomainEventPublisher events = new InMemoryDomainEventPublisher();
+        private final RegisterEmployeeCommandHandler handler = new RegisterEmployeeCommandHandler(userRepository,
+                identityProvider, events, new MutableClock(NOW));
 
         @Nested
         @DisplayName("succeeds")
@@ -169,6 +176,20 @@ class RegisterEmployeeTest {
                 assertThat(employee.user().firstName()).isEqualTo("John");
                 assertThat(employee.user().lastName()).isEqualTo("Smith");
                 assertThat(employee.user().active()).isTrue();
+            }
+
+            @Test
+            @DisplayName("publishing that the user registered")
+            void publishingThatTheUserRegistered() {
+                handler.handle(jsmith(USER_ID));
+
+                assertThat(events.published())
+                        .singleElement()
+                        .isInstanceOfSatisfying(UserRegistered.class, registered -> {
+                            assertThat(registered.userId()).isEqualTo(USER_ID);
+                            assertThat(registered.username()).isEqualTo("jsmith");
+                            assertThat(registered.occurredOn()).isEqualTo(NOW);
+                        });
             }
         }
 

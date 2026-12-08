@@ -29,7 +29,8 @@ public class AuthenticatedUserFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token) {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token
+                && !AuthenticatedUser.isService(token)) {
             var username = token.getName();
             var user = userRepository.findByUsername(username);
             if (user.isEmpty()) {

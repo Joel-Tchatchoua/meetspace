@@ -4,6 +4,7 @@ import com.accenture.meetspace.bootstrap.application.command.CommandBus;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEvent;
 import com.accenture.meetspace.bootstrap.infrastructure.messaging.inbound.InboundEventHandler;
 import com.accenture.meetspace.reservation.application.usecases.command.cancelupcoming.CancelUpcomingReservationsCommand;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +40,7 @@ public class UserDeactivatedHandler extends InboundEventHandler<UserDeactivatedH
                 response.cancelledReservationIds().size(), event.userId());
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record UserDeactivated(UUID userId, UUID deactivatedBy) {
     }
 }

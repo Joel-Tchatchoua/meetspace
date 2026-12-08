@@ -28,7 +28,7 @@ public interface UpdateProfileApi {
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED")
     @ApiResponse(responseCode = "403", description = "ACCOUNT_DISABLED")
     @ApiResponse(responseCode = "404", description = "DEFAULT_SITE_NOT_FOUND")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @PatchMapping(version = "v1", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<UpdateProfileResponse> updateProfile(

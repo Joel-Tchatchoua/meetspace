@@ -35,7 +35,7 @@ public interface RespondToInvitationApi {
     @ApiResponse(responseCode = "404", description = "RESERVATION_NOT_FOUND")
     @ApiResponse(responseCode = "409", description = "RESERVATION_NOT_CONFIRMED, RESERVATION_ENDED, "
             + "CONCURRENT_UPDATE")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @PostMapping(path = "/{id}/attendees/me/response", version = "v1",
             consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReservationView> respondToInvitation(

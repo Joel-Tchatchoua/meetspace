@@ -41,8 +41,8 @@ class ChangeUserStatusE2ETest {
     }
 
     private List<Map<String, Object>> outboxEventsOf(UUID userId) {
-        return jdbc.queryForList("select event_type, entity_type, payload from outbox_events where entity_id = ?",
-                userId.toString());
+        return jdbc.queryForList("select event_type, entity_type, payload from outbox_events where entity_id = ? "
+                + "order by sequence", userId.toString());
     }
 
     private RestTestClient.ResponseSpec changeStatus(Object id, boolean active, String bearer) {
@@ -78,10 +78,10 @@ class ChangeUserStatusE2ETest {
 
             changeStatus(userId, false, adminBearer).expectStatus().isOk();
 
-            assertThat(outboxEventsOf(userId)).singleElement().satisfies(event -> {
+            assertThat(outboxEventsOf(userId)).last().satisfies(event -> {
                 assertThat(event.get("event_type")).isEqualTo("user.deactivated");
                 assertThat(event.get("entity_type")).isEqualTo("user");
-                assertThat((String) event.get("payload")).contains(userId.toString())
+                assertThat((String) event.get("payload")).contains(userId.toString()).contains("jsmith")
                         .contains(fixtures.adminId("root").toString());
             });
         }
@@ -99,7 +99,8 @@ class ChangeUserStatusE2ETest {
                     .jsonPath("$.code").isEqualTo("IDENTITY_PROVIDER_UNAVAILABLE")
                     .jsonPath("$.service").isEqualTo("user");
 
-            assertThat(outboxEventsOf(userId)).isEmpty();
+            assertThat(outboxEventsOf(userId)).extracting(event -> event.get("event_type"))
+                    .containsExactly("user.registered");
             client.get()
                     .uri("/api/v1/profile")
                     .header(HttpHeaders.AUTHORIZATION, fixtures.employeeBearer("jsmith"))
@@ -125,7 +126,7 @@ class ChangeUserStatusE2ETest {
     }
 
     @Test
-    @DisplayName("activates a user again")
+    @DisplayName("activates a user again, and announces it through the outbox")
     void activatesAUserAgain() {
         var userId = fixtures.registered("jsmith");
         changeStatus(userId, false, fixtures.adminBearer("root")).expectStatus().isOk();
@@ -135,6 +136,8 @@ class ChangeUserStatusE2ETest {
                 .expectBody()
                 .jsonPath("$.active").isEqualTo(true);
 
+        assertThat(outboxEventsOf(userId)).extracting(event -> event.get("event_type"))
+                .containsExactly("user.registered", "user.deactivated", "user.activated");
         client.get()
                 .uri("/api/v1/profile")
                 .header(HttpHeaders.AUTHORIZATION, fixtures.employeeBearer("jsmith"))

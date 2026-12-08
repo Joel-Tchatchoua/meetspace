@@ -22,14 +22,14 @@ class MonolithUsers {
     UUID admin(String username) {
         var id = UUID.randomUUID();
         transaction.executeWithoutResult(status -> userRepository.save(Admin.create(id, UUID.randomUUID(),
-                username, username + "@accenture.com", "Test", username)));
+                username, username + "@accenture.com", "Test", username, Instant.now())));
         return id;
     }
 
     UUID employee(String username) {
         var id = UUID.randomUUID();
         transaction.executeWithoutResult(status -> userRepository.save(Employee.create(id, UUID.randomUUID(),
-                username, username + "@accenture.com", "Test", username)));
+                username, username + "@accenture.com", "Test", username, Instant.now())));
         return id;
     }
 

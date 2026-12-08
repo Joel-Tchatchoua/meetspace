@@ -5,6 +5,7 @@ import com.accenture.meetspace.bootstrap.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
 
-public record UserDeactivated(UUID eventId, Instant occurredOn, UUID userId, UUID deactivatedBy)
+public record UserDeactivated(UUID eventId, Instant occurredOn, UUID userId, String username,
+                              UUID deactivatedBy)
         implements DomainEvent {
 }

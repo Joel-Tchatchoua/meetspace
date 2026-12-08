@@ -58,7 +58,8 @@ class ChangeUserRoleTest {
         private final InMemoryUserRepository userRepository = new InMemoryUserRepository();
         private final InMemoryIdentityProvider identityProvider = new InMemoryIdentityProvider();
         private final RegisterEmployeeCommandHandler register =
-                new RegisterEmployeeCommandHandler(userRepository, identityProvider);
+                new RegisterEmployeeCommandHandler(userRepository, identityProvider,
+                        new InMemoryDomainEventPublisher(), Clock.systemUTC());
         private final ChangeUserRoleCommandHandler handler =
                 new ChangeUserRoleCommandHandler(userRepository, identityProvider);
         private final ChangeUserStatusCommandHandler status = new ChangeUserStatusCommandHandler(

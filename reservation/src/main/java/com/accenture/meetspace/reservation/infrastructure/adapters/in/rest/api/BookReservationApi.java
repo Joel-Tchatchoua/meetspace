@@ -36,7 +36,7 @@ public interface BookReservationApi {
             + "OUTSIDE_BUSINESS_HOURS, ROOM_NOT_ACTIVE, CAPACITY_EXCEEDED, INVITEE_INACTIVE, ORGANIZER_INVITED, "
             + "ROOM_SLOT_TAKEN, ORGANIZER_BUSY, DAILY_QUOTA_EXCEEDED")
     @ApiResponse(responseCode = "503", description = "ROOM_SERVICE_UNAVAILABLE, USER_SERVICE_UNAVAILABLE")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
     @PostMapping(version = "v1", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ReservationView> bookReservation(
