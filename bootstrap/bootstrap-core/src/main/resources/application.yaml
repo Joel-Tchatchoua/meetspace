@@ -20,6 +20,10 @@ spring:
 server:
   shutdown: graceful
 
+springdoc:
+  swagger-ui:
+    persist-authorization: true
+
 management:
   endpoints:
     web:

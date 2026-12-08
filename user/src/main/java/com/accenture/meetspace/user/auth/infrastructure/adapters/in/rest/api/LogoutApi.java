@@ -4,6 +4,7 @@ import com.accenture.meetspace.user.auth.application.usecases.command.logout.Log
 import com.accenture.meetspace.user.auth.infrastructure.adapters.in.rest.requests.LogoutRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequestMapping("/api/{version}/auth")
 public interface LogoutApi {
 
+    @SecurityRequirements
     @Operation(summary = "Log out", description = "Revokes the refresh token.")
     @ApiResponse(responseCode = "200", description = "Token revoked")
     @ApiResponse(responseCode = "400", description = "Invalid fields")
