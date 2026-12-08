@@ -14,5 +14,8 @@
         <module>bootstrap-core</module>
         <module>bootstrap-test</module>
         <module>bootstrap-app</module>
+        <module>room-app</module>
+        <module>reservation-app</module>
+        <module>user-app</module>
     </modules>
 </project>

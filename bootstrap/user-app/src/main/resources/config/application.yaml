@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: user-service
+  http:
+    serviceclient:
+      room:
+        base-url: ${ROOM_SERVICE_URL:http://localhost:8082}
+        connect-timeout: 1s
+        read-timeout: 2s
+  security:
+    oauth2:
+      client:
+        registration:
+          meetspace-service:
+            provider: keycloak
+            client-id: ${KEYCLOAK_CLIENT_ID:meetspace-backend}
+            client-secret: ${KEYCLOAK_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:meetspace}/protocol/openid-connect/token

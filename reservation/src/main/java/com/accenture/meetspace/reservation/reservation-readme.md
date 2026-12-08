@@ -229,10 +229,10 @@ reservation
 | Port | Dans le monolithe | Module seul |
 |---|---|---|
 | `ReservationRepository` | MySQL | MySQL |
-| `RoomCatalog` | `RoomReservationCatalog` (bootstrap-app), via `GetRoomQuery` du module `room` | `UnavailableRoomCatalog` → `503` |
-| `UserDirectory` | `UserProfileDirectory` (bootstrap-app), via `FindUserByUsernameQuery` et `FindUsernamesQuery` du module `user` | `UnavailableUserDirectory` → `503` |
+| `RoomCatalog` | `RoomReservationCatalog` (bootstrap-app), via `GetRoomQuery` du module `room` ; `HttpRoomCatalog` (reservation-app), via `GET /rooms/{id}` de room-service | `UnavailableRoomCatalog` → `503` |
+| `UserDirectory` | `UserProfileDirectory` (bootstrap-app), via `FindUserByUsernameQuery` et `FindUsernamesQuery` du module `user` ; `HttpUserDirectory` (reservation-app), via les endpoints internes de user-service | `UnavailableUserDirectory` → `503` |
 
-Les adaptateurs par défaut sont en `@ConditionalOnMissingBean` (`ReservationDefaultAdaptersAutoConfiguration`) : un vrai adaptateur les remplace sans autre changement. Passer en microservices revient à remplacer `RoomReservationCatalog` et `UserProfileDirectory` par des clients HTTP ; les événements passent déjà par RabbitMQ.
+Les adaptateurs par défaut sont en `@ConditionalOnMissingBean` (`ReservationDefaultAdaptersAutoConfiguration`) : un vrai adaptateur les remplace sans autre changement. En service, `reservation-app` les remplace par des clients HTTP avec jeton de service et rejeu (`bootstrap-readme` §6).
 
 ## 11. Tests
 

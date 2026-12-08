@@ -11,7 +11,7 @@ Le module `room` gère :
 - les **disponibilités** des salles par site ;
 - les **créneaux réservés** (`room_bookings`), une projection alimentée uniquement par les événements de réservation, voir §2.3 et §5.
 
-Il ne connaît ni les utilisateurs ni le contenu des réservations, et n'appelle jamais le module `reservation` : il en reçoit seulement les créneaux, par événements. C'est `reservation` qui l'interroge, par `GetRoomQuery`, à travers l'adaptateur `RoomReservationCatalog` du monolithe.
+Il ne connaît ni les utilisateurs ni le contenu des réservations, et n'appelle jamais le module `reservation` : il en reçoit seulement les créneaux, par événements. C'est `reservation` qui l'interroge, par `GetRoomQuery`, à travers l'adaptateur `RoomReservationCatalog` du monolithe, ou par `GET /rooms/{id}` en service.
 
 ## 2. Modèle du domaine
 

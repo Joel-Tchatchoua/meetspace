@@ -82,6 +82,8 @@ Règles d'inscription :
 | `GET /users/{id}` | Admin | Détail d'un utilisateur |
 | `PATCH /users/{id}/status` | Admin | Active ou désactive un utilisateur |
 | `PUT /users/{id}/role` | Admin | Change le rôle, dans Keycloak et dans le profil |
+| `GET /users/by-username/{username}` | Service | Identité d'un utilisateur (`id`, `username`, `active`), comptes inactifs compris ; `404 USER_NOT_FOUND` sinon |
+| `GET /users/usernames?ids=…` | Service | Noms d'utilisateur des identifiants connus ; les inconnus sont omis |
 
 Règles de statut et de rôle :
 
@@ -124,10 +126,10 @@ Le module n'appelle directement que `bootstrap`. Les échanges avec les autres m
 
 | Besoin | Mécanisme |
 |---|---|
-| Vérifier qu'un site par défaut existe | Port `SiteCatalog`, branché sur `GetSiteQuery` du module `room` dans `bootstrap-app` |
+| Vérifier qu'un site par défaut existe | Port `SiteCatalog`, branché sur `GetSiteQuery` du module `room` dans `bootstrap-app`, sur `GET /sites/{id}` de room-service dans `user-app` |
 | Annuler les réservations à venir d'un utilisateur désactivé | Événement `user.deactivated`, consommé par `reservation` |
 | Faire connaître les utilisateurs aux services room et reservation (identité de l'appelant, comptes désactivés) | Événements `user.registered`, `user.activated`, `user.deactivated`, projetés par le socle (`bootstrap-readme` §10) |
-| Vérifier que les invités existent et sont actifs, afficher les noms d'utilisateur | Queries internes `FindUserByUsernameQuery` et `FindUsernamesQuery`, appelées par l'adaptateur `UserProfileDirectory` de `bootstrap-app` |
+| Vérifier que les invités existent et sont actifs, afficher les noms d'utilisateur | Queries internes `FindUserByUsernameQuery` et `FindUsernamesQuery`, appelées par `UserProfileDirectory` dans `bootstrap-app`, et exposées aux services par les endpoints internes (§4) |
 
 ### Événements publiés
 
@@ -143,7 +145,7 @@ Tous ont l'entité `user` (identifiant = l'utilisateur concerné), la version 1,
 
 ### Queries internes
 
-Elles n'ont pas d'endpoint REST : elles sont le contrat du module pour les autres modules, et seraient exposées en HTTP le jour du découpage en services.
+Elles sont le contrat du module pour les autres modules. Dans le monolithe, elles sont appelées par le `QueryBus` ; entre services, par les endpoints `GET /users/by-username/{username}` et `GET /users/usernames`, réservés au rôle `SERVICE` (tag OpenAPI « Internal »).
 
 | Query | Réponse |
 |---|---|
@@ -177,7 +179,7 @@ Les tests utilisent des JWT de test qui imitent ceux de Keycloak. Les appels à 
 | `profile` | `ChangeUserStatus` | `PATCH /users/{id}/status` |
 | `profile` | `ChangeUserRole` | `PUT /users/{id}/role` |
 | `profile` | `CreateInitialAdmin` | Lancé au démarrage |
-| `profile` | `FindUserByUsername`, `FindUsernames` | Queries internes, sans endpoint |
+| `profile` | `FindUserByUsername`, `FindUsernames` | `GET /users/by-username/{username}`, `GET /users/usernames` (rôle `SERVICE`) |
 
 Les cas d'usage sont branchés sur MySQL (migration `V2__create_users.sql`) et sur REST, et testés à trois niveaux : unitaire, intégration (`JpaUserRepository`) et E2E.
 
@@ -186,7 +188,7 @@ Les cas d'usage sont branchés sur MySQL (migration `V2__create_users.sql`) et s
 | Port | Adaptateur actuel | Effet |
 |---|---|---|
 | `UserRepository`, `UserReader` | MySQL | Réel |
-| `SiteCatalog` | `RoomSiteCatalog` dans `bootstrap-app` ; `UnavailableSiteCatalog` si `user` démarre seul | Réel dans le monolithe, `503` sinon |
+| `SiteCatalog` | `RoomSiteCatalog` dans `bootstrap-app` ; `HttpSiteCatalog` dans `user-app` ; `UnavailableSiteCatalog` si `user` démarre seul | Réel dans le monolithe et en service, `503` sinon |
 | `IdentityProvider` | `KeycloakIdentityProvider` si `meetspace.keycloak.base-url` est défini ; `UnavailableIdentityProvider` sinon | Réel en dev, `503` sans configuration |
 | `DomainEventPublisher` | Outbox de `bootstrap-core` | Réel |
 

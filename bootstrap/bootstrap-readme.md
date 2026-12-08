@@ -9,8 +9,11 @@ Référence de ce que les modules partagent : bus, transactions, erreurs, sécur
 | `bootstrap-core` | Abstractions du domaine et de l'application, bus, erreurs, sécurité, outbox, consommation d'événements. Chargé par auto-configuration (`BootstrapAutoConfiguration`) |
 | `bootstrap-test` | Outillage de test partagé : annotations `@E2ETest` et `@JpaIntegrationTest`, nettoyage de la base, JWT de test, broker RabbitMQ de test, profil `test` |
 | `bootstrap-app` | Le monolithe : assemble `room`, `user` et `reservation`, et porte les adaptateurs qui relient leurs ports entre eux |
+| `room-app`, `reservation-app`, `user-app` | Un service par module : assemble ce seul module, sa base, et les clients HTTP vers les autres services (§6) |
 
-Règle de dépendance : un module métier ne dépend que de `bootstrap-core` (et de `bootstrap-test` en test). Seul `bootstrap-app` connaît plusieurs modules.
+Règle de dépendance : un module métier ne dépend que de `bootstrap-core` (et de `bootstrap-test` en test). Seul `bootstrap-app` connaît plusieurs modules ; un assemblage de service n'en connaît qu'un.
+
+Un assemblage range sa configuration dans `src/main/resources/config/application.yaml`, qui complète celle du socle sans la masquer. La base, l'utilisateur MySQL et le port viennent de l'environnement (`MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `SERVER_PORT`).
 
 ## 2. Domaine et application
 
@@ -115,7 +118,21 @@ Un module exprime son besoin par un port (`application/port/out`) et fournit un 
 
 Les adaptateurs reçoivent un `@Lazy QueryBus` : des handlers de queries dépendent eux-mêmes de ces ports, et le `QueryHandlerBus` a besoin de tous les handlers pour être construit. Sans `@Lazy`, la création des beans tourne en rond.
 
-Passer en microservices revient à remplacer ces adaptateurs par des clients HTTP ; les événements passent déjà par RabbitMQ.
+### Relier deux services par HTTP
+
+Dans les assemblages de service, les mêmes ports sont branchés sur des clients `@HttpExchange` qui appellent les endpoints REST de l'autre service :
+
+| Port | Assemblage | Adaptateur | Appel |
+|---|---|---|---|
+| `SiteCatalog` | `user-app` | `HttpSiteCatalog` | `GET /api/v1/sites/{id}` (room) |
+| `RoomCatalog` | `reservation-app` | `HttpRoomCatalog` | `GET /api/v1/rooms/{id}` (room) |
+| `UserDirectory` | `reservation-app` | `HttpUserDirectory` | `GET /api/v1/users/by-username/{username}`, `GET /api/v1/users/usernames?ids=…` (user, rôle `SERVICE`) |
+
+- **Clients :** `@ImportHttpServices` par groupe (`room`, `user`), configurés par `spring.http.serviceclient.<groupe>.base-url`, `connect-timeout` (1 s) et `read-timeout` (2 s). Les URL viennent de `ROOM_SERVICE_URL` et `USER_SERVICE_URL`.
+- **Jeton :** chaque appel porte un jeton de service obtenu chez Keycloak en `client_credentials` (`@ClientRegistrationId("meetspace-service")`, client `KEYCLOAK_CLIENT_ID`, rôle `SERVICE`). Spring le met en cache jusqu'à son expiration.
+- **`RemoteCall` :** enveloppe chaque appel. Un `404` devient `Optional.empty()`. Une erreur réseau, un timeout, `502`, `503` ou `504` sont rejoués deux fois (100 ms puis 200 ms), puis traduits en `RemoteServiceUnavailableException`. Les autres erreurs (`401`, `403`, `400`…) ne sont pas rejouées : elles signalent une configuration fausse et sont loguées en `ERROR`.
+- L'adaptateur traduit `RemoteServiceUnavailableException` en l'exception métier du module (`RoomServiceUnavailableException`, `UserServiceUnavailableException`, `ExternalServiceUnavailableException`), donc la même réponse `503` qu'avec le repli `Unavailable…`.
+- Les appels sont des lectures, donc rejouables sans risque. Les écritures entre services passent par les événements (RabbitMQ), jamais par HTTP.
 
 ## 7. Base de données
 
@@ -201,6 +218,7 @@ room-service et reservation-service n'ont pas la table `users`. Pour identifier 
 | `@JpaIntegrationTest` | Tranche JPA sur MySQL, profil `test`, base vidée avant chaque test |
 | `TestJwtConfiguration`, `TestJwts` | JWT signés localement, au format Keycloak |
 | `RabbitTestBroker`, `RabbitTestBrokerConfiguration` | Broker RabbitMQ partagé par la JVM de test (Testcontainers, ou broker local si `-Dmeetspace.test.rabbitmq.host` est fourni) |
+| `StubHttpServer` | Faux service HTTP (et faux endpoint de jeton Keycloak) pour tester les adaptateurs HTTP : réponses en file par route, réponse lente, requêtes reçues avec leur en-tête `Authorization` |
 
 Le profil `test` utilise MySQL par Testcontainers, coupe le relais de l'outbox, les jobs et les consommateurs d'événements. Un test qui en a besoin les réactive explicitement (`@TestPropertySource`).
 
