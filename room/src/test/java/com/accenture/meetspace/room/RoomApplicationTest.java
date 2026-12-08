@@ -3,6 +3,7 @@ package com.accenture.meetspace.room;
 import com.accenture.meetspace.bootstrap.application.command.CommandBus;
 import com.accenture.meetspace.bootstrap.test.e2e.E2ETest;
 import com.accenture.meetspace.bootstrap.test.integration.DatabaseTables;
+import com.accenture.meetspace.room.infrastructure.adapters.in.startup.ReferenceDataSeeder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +29,12 @@ class RoomApplicationTest {
     void startsAloneWithTheBootstrapKernel() {
         assertThat(context.getBean(CommandBus.class)).isNotNull();
         assertThat(context.getBeanNamesForType(RoomApplication.class)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("n'amorce aucune donnée de référence sans meetspace.room.seed.enabled")
+    void seedsNoReferenceDataByDefault() {
+        assertThat(context.getBeanNamesForType(ReferenceDataSeeder.class)).isEmpty();
     }
 
     @Test

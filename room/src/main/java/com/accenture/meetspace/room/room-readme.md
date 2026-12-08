@@ -501,6 +501,11 @@ Un value object qui porte une règle (comme `Capacity`) a son propre fichier de 
 - Une commande déclare son type de retour (`Command<R>`) ; elle ne renvoie pas forcément `void`. La création se fait avec un identifiant déjà connu de l'appelant.
 - Les entités n'ont pas de getters : leur état se lit par un record `Snapshot` interne, et elles se créent par une fabrique `create(...)` avec un constructeur privé.
 
+- **Données de référence (seed) :** `ReferenceDataSeeder`, un `ApplicationRunner`, crée au démarrage les sites et salles de `src/main/resources/seed/reference-data.json` : NeXTeracom Tower I (5 salles) et NeXTeracom Tower II (4 salles), à Ebène Cybercity. Il n'est actif qu'avec `meetspace.room.seed.enabled=true` (`MEETSPACE_ROOM_SEED_ENABLED` dans le `.env`), jamais en test ni par défaut.
+    - Il passe par le `CommandBus` (`CreateSiteCommand`, `CreateRoomCommand`) : les données respectent les mêmes invariants qu'une création par l'API. Une migration Flyway avec des `INSERT` les aurait contournés, et aurait tourné dans tous les environnements.
+    - Il est idempotent : les identifiants sont dérivés des codes (`UUID.nameUUIDFromBytes`), un site ou une salle déjà présent est ignoré (`SiteCodeAlreadyUsedException`, `RoomCodeAlreadyUsedException`). Relancer l'application ne crée aucun doublon ; une salle ajoutée au fichier est créée au démarrage suivant.
+    - Une autre erreur est loguée en `WARN` et n'empêche pas le démarrage.
+
 ## 11. Points à clarifier
 
 - Suppression d'une salle qui a des occupations actives futures : autorisée ?

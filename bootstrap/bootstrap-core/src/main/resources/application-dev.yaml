@@ -37,3 +37,6 @@ meetspace:
     client-secret: ${KEYCLOAK_CLIENT_SECRET:}
   initial-admin:
     username: ${MEETSPACE_ADMIN_USERNAME:meetspace-admin}
+  room:
+    seed:
+      enabled: ${MEETSPACE_ROOM_SEED_ENABLED:false}

@@ -1,0 +1,117 @@
+{
+  "sites": [
+    {
+      "code": "EBN-NXT1",
+      "name": "NeXTeracom Tower I",
+      "address": "NeXTeracom Tower I, Ebène Cybercity, Ebène, Maurice",
+      "timeZone": "Indian/Mauritius",
+      "rooms": [
+        {
+          "code": "NXT1-LE-MORNE",
+          "name": "Le Morne",
+          "floor": 5,
+          "capacity": 14,
+          "amenities": [
+            "PROJECTOR",
+            "VIDEO_CONFERENCE",
+            "WHITEBOARD",
+            "CONFERENCE_PHONE",
+            "WHEELCHAIR_ACCESS"
+          ]
+        },
+        {
+          "code": "NXT1-CHAMAREL",
+          "name": "Chamarel",
+          "floor": 5,
+          "capacity": 8,
+          "amenities": [
+            "TV_SCREEN",
+            "VIDEO_CONFERENCE",
+            "WHITEBOARD"
+          ]
+        },
+        {
+          "code": "NXT1-TAMARIN",
+          "name": "Tamarin",
+          "floor": 4,
+          "capacity": 6,
+          "amenities": [
+            "TV_SCREEN",
+            "WHITEBOARD"
+          ]
+        },
+        {
+          "code": "NXT1-GRAND-BAIE",
+          "name": "Grand Baie",
+          "floor": 4,
+          "capacity": 4,
+          "amenities": [
+            "TV_SCREEN"
+          ]
+        },
+        {
+          "code": "NXT1-DODO",
+          "name": "Dodo (auditorium)",
+          "floor": 1,
+          "capacity": 60,
+          "amenities": [
+            "PROJECTOR",
+            "VIDEO_CONFERENCE",
+            "CONFERENCE_PHONE",
+            "WHEELCHAIR_ACCESS"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "EBN-NXT2",
+      "name": "NeXTeracom Tower II",
+      "address": "NeXTeracom Tower II, Ebène Cybercity, Ebène, Maurice",
+      "timeZone": "Indian/Mauritius",
+      "rooms": [
+        {
+          "code": "NXT2-PAMPLEMOUSSES",
+          "name": "Pamplemousses",
+          "floor": 3,
+          "capacity": 10,
+          "amenities": [
+            "PROJECTOR",
+            "VIDEO_CONFERENCE",
+            "WHITEBOARD"
+          ]
+        },
+        {
+          "code": "NXT2-BLUE-BAY",
+          "name": "Blue Bay",
+          "floor": 3,
+          "capacity": 6,
+          "amenities": [
+            "TV_SCREEN",
+            "VIDEO_CONFERENCE"
+          ]
+        },
+        {
+          "code": "NXT2-TROU-AUX-CERFS",
+          "name": "Trou aux Cerfs",
+          "floor": 2,
+          "capacity": 4,
+          "amenities": [
+            "WHITEBOARD"
+          ]
+        },
+        {
+          "code": "NXT2-ILE-AUX-CERFS",
+          "name": "Île aux Cerfs",
+          "floor": 2,
+          "capacity": 12,
+          "amenities": [
+            "TV_SCREEN",
+            "VIDEO_CONFERENCE",
+            "CONFERENCE_PHONE",
+            "WHEELCHAIR_ACCESS"
+          ]
+        }
+      ]
+    }
+  ]
+}
