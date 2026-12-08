@@ -233,3 +233,19 @@ Sans Docker, avec MySQL et RabbitMQ locaux :
 ```
 
 Attention aux `@Nested` dans une classe qui démarre des consommateurs : si le contexte n'est pas partagé, deux containers consomment la même queue et faussent les assertions. Les tests de consommation restent donc à plat.
+
+## 12. Lancer les trois services en conteneurs
+
+Le profil compose `services` construit et lance `room-service` (port `8082`), `user-service` (`8083`) et `reservation-service` (`8084`) en plus de MySQL, Keycloak, RabbitMQ et LGTM :
+
+```bash
+podman compose --profile services up -d --build
+./scripts/smoke-services.sh
+```
+
+- **Image :** un seul `Containerfile`, paramétré par `--build-arg SERVICE=room-app|reservation-app|user-app`. L'étape de build compile le seul assemblage et ses dépendances (`-pl bootstrap/$SERVICE -am`), avec un cache Maven monté entre deux builds, puis extrait le jar en couches. L'image finale (`eclipse-temurin:25-jre`) tourne avec l'utilisateur `10001`, sur le port 8080, avec `-XX:MaxRAMPercentage=75`. `.containerignore` (lu par Podman) et `.dockerignore` (lu par le client Docker Compose, même contenu) écartent `.env` du contexte de build.
+- **Configuration :** chaque service reçoit sa base et son utilisateur MySQL (§7), et les URL internes du réseau compose (`mysql`, `rabbitmq`, `http://keycloak:8080`, `http://room-service:8080`…). Seules les variables utiles sont transmises : le mot de passe root MySQL n'entre dans aucun service.
+- **Émetteur des jetons :** Keycloak signe ses jetons avec l'URL publique (`http://localhost:8180`), alors qu'un conteneur le joint sur `http://keycloak:8080`. Les clés sont donc lues sur `KEYCLOAK_URL` (`jwk-set-uri`), et le claim `iss` est comparé à `KEYCLOAK_ISSUER_URL`, qui vaut `KEYCLOAK_URL` quand il n'est pas défini.
+- **Santé :** chaque conteneur est limité à 640 Mo et déclaré `healthy` quand `/actuator/health/readiness` répond `UP` (base et RabbitMQ joignables).
+- **Fumée :** `scripts/smoke-services.sh` (bash, `curl`, `jq`) connecte l'admin, crée un site et une salle, inscrit un employé, attend que reservation-service le connaisse par `user.registered`, réserve avec l'admin en invité, puis attend le créneau dans le planning de room-service. Les URL se changent par `ROOM_URL`, `USER_URL` et `RESERVATION_URL`.
+- Ne pas lancer le monolithe en même temps que ce profil : il consommerait les mêmes queues `reservation.*` sur le même RabbitMQ.

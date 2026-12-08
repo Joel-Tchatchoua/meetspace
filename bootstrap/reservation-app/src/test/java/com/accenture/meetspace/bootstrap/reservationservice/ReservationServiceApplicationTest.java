@@ -226,4 +226,14 @@ class ReservationServiceApplicationTest {
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("ROOM_SERVICE_UNAVAILABLE");
     }
+
+    @Test
+    @DisplayName("se déclare prêt sur sa sonde readiness")
+    void isReady(@Autowired RestTestClient client) {
+        client.get().uri("/actuator/health/readiness")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo("UP");
+    }
 }

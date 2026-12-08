@@ -1,3 +1,44 @@
+x-meetspace-build: &meetspace-build
+  context: .
+  dockerfile: Containerfile
+
+x-meetspace-service-environment: &meetspace-service-environment
+  SERVER_PORT: '8080'
+  MYSQL_HOST: mysql
+  MYSQL_PORT: '3306'
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: '5672'
+  KEYCLOAK_URL: 'http://keycloak:8080'
+  KEYCLOAK_ISSUER_URL: 'http://localhost:${KEYCLOAK_PORT:-8180}'
+  KEYCLOAK_REALM: '${KEYCLOAK_REALM}'
+  KEYCLOAK_CLIENT_ID: '${KEYCLOAK_CLIENT_ID}'
+  KEYCLOAK_CLIENT_SECRET: '${KEYCLOAK_CLIENT_SECRET}'
+  RABBITMQ_USERNAME: '${RABBITMQ_USERNAME}'
+  RABBITMQ_PASSWORD: '${RABBITMQ_PASSWORD}'
+  RABBITMQ_VHOST: '${RABBITMQ_VHOST:-/}'
+  MEETSPACE_ADMIN_USERNAME: '${MEETSPACE_ADMIN_USERNAME}'
+  MEETSPACE_ENVIRONMENT: '${MEETSPACE_ENVIRONMENT:-local}'
+  MEETSPACE_TRACING_SAMPLING_PROBABILITY: '${MEETSPACE_TRACING_SAMPLING_PROBABILITY:-1.0}'
+  OTEL_EXPORTER_OTLP_ENDPOINT: 'http://observability:4318'
+
+x-meetspace-service: &meetspace-service
+  profiles: [ 'services' ]
+  restart: unless-stopped
+  mem_limit: 640m
+  depends_on:
+    mysql:
+      condition: service_healthy
+    keycloak:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+  healthcheck:
+    test: [ 'CMD', 'bash', '-c', "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'UP' <&3" ]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 60s
+
 services:
   mysql:
     image: 'mysql:8.4'
@@ -81,6 +122,57 @@ services:
       - '127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318'
     volumes:
       - observability-data:/data
+
+  room-service:
+    <<: *meetspace-service
+    image: 'meetspace/room-service:dev'
+    container_name: meetspace-room-service
+    build:
+      <<: *meetspace-build
+      args:
+        SERVICE: room-app
+    environment:
+      <<: *meetspace-service-environment
+      MYSQL_DATABASE: meetspace_room
+      MYSQL_USER: room_service
+      MYSQL_PASSWORD: '${ROOM_DB_PASSWORD}'
+    ports:
+      - '127.0.0.1:${ROOM_SERVICE_PORT:-8082}:8080'
+
+  user-service:
+    <<: *meetspace-service
+    image: 'meetspace/user-service:dev'
+    container_name: meetspace-user-service
+    build:
+      <<: *meetspace-build
+      args:
+        SERVICE: user-app
+    environment:
+      <<: *meetspace-service-environment
+      MYSQL_DATABASE: meetspace_user
+      MYSQL_USER: user_service
+      MYSQL_PASSWORD: '${USER_DB_PASSWORD}'
+      ROOM_SERVICE_URL: 'http://room-service:8080'
+    ports:
+      - '127.0.0.1:${USER_SERVICE_PORT:-8083}:8080'
+
+  reservation-service:
+    <<: *meetspace-service
+    image: 'meetspace/reservation-service:dev'
+    container_name: meetspace-reservation-service
+    build:
+      <<: *meetspace-build
+      args:
+        SERVICE: reservation-app
+    environment:
+      <<: *meetspace-service-environment
+      MYSQL_DATABASE: meetspace_reservation
+      MYSQL_USER: reservation_service
+      MYSQL_PASSWORD: '${RESERVATION_DB_PASSWORD}'
+      ROOM_SERVICE_URL: 'http://room-service:8080'
+      USER_SERVICE_URL: 'http://user-service:8080'
+    ports:
+      - '127.0.0.1:${RESERVATION_SERVICE_PORT:-8084}:8080'
 
 volumes:
   mysql-data:

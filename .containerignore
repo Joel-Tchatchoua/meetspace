@@ -1,0 +1,13 @@
+**/target/
+.git/
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+mysql/
+keycloak/
+rabbitmq/
+scripts/
+compose.yaml
+Containerfile

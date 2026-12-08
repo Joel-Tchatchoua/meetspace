@@ -6,6 +6,7 @@ import com.accenture.meetspace.bootstrap.test.http.StubHttpServer;
 import com.accenture.meetspace.bootstrap.test.integration.DatabaseTables;
 import com.accenture.meetspace.bootstrap.test.messaging.RabbitTestBrokerConfiguration;
 import com.accenture.meetspace.bootstrap.test.security.TestJwtConfiguration;
+import com.accenture.meetspace.bootstrap.test.security.TestJwts;
 import com.accenture.meetspace.bootstrap.userservice.adapters.HttpSiteCatalog;
 import com.accenture.meetspace.user.profile.application.port.out.site.SiteCatalog;
 import com.accenture.meetspace.user.profile.domain.exceptions.ExternalServiceUnavailableException;
@@ -16,8 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
@@ -89,5 +92,26 @@ class UserServiceApplicationTest {
         ROOM_SERVICE.respond("GET", SITE_PATH, 503, "");
 
         assertThatThrownBy(() -> sites.exists(SITE_ID)).isInstanceOf(ExternalServiceUnavailableException.class);
+    }
+
+    @Test
+    @DisplayName("se déclare prêt sur sa sonde readiness")
+    void isReady(@Autowired RestTestClient client) {
+        client.get().uri("/actuator/health/readiness")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo("UP");
+    }
+
+    @Test
+    @DisplayName("répond 404 USER_NOT_FOUND à un service qui cherche un username inconnu")
+    void answersAnUnknownUsernameToAService(@Autowired RestTestClient client, @Autowired TestJwts jwts) {
+        client.get().uri("/api/v1/users/by-username/ghost")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwts.service("service-account-meetspace-backend"))
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("USER_NOT_FOUND");
     }
 }
