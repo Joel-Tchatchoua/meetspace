@@ -141,6 +141,7 @@ Dans les assemblages de service, les mêmes ports sont branchés sur des clients
 - Un service a sa base et son utilisateur MySQL, qui n'a de droits que sur elle : `meetspace_room` (`room_service`), `meetspace_reservation` (`reservation_service`), `meetspace_user` (`user_service`). Son historique Flyway saute les versions des autres modules (room : 1, 4, 7, 8, 9), ce que Flyway accepte tant que l'ordre reste croissant.
 - `mysql/init/01-create-service-databases.sh` crée ces trois bases au premier démarrage du conteneur MySQL, avec les mots de passe `ROOM_DB_PASSWORD`, `RESERVATION_DB_PASSWORD` et `USER_DB_PASSWORD` du `.env`. Il est idempotent ; sur un volume existant : `podman exec meetspace-mysql bash /docker-entrypoint-initdb.d/01-create-service-databases.sh`.
 - Le test `*ApplicationTest` de chaque module vérifie que sa base ne contient que ses tables et celles du socle.
+- Adminer (`podman compose up -d adminer`) sert sur `http://localhost:8085` (`ADMINER_PORT`), serveur `mysql` prérempli. Pour le monolithe : `MYSQL_USER` et `MYSQL_PASSWORD`, base `meetspace`. Pour un service : son utilisateur (`room_service`, `user_service`, `reservation_service`) avec le mot de passe correspondant du `.env`. Il n'écoute que sur `127.0.0.1`.
 - Les `Instant` sont stockés en UTC (`datetime(6)`). Les lectures JDBC utilisent un `Calendar` UTC.
 - `BaseModel` porte l'identifiant, `created_at`, `updated_at` et `deleted_at` (soft delete) ; `VersionModel` y ajoute la version de verrouillage optimiste.
 

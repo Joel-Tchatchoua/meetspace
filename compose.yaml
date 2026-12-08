@@ -112,6 +112,19 @@ services:
       timeout: 5s
       retries: 5
 
+  adminer:
+    image: 'adminer:5'
+    container_name: meetspace-adminer
+    restart: unless-stopped
+    command: [ 'php', '-S', '0.0.0.0:8080', '-t', '/var/www/html' ]
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    ports:
+      - '127.0.0.1:${ADMINER_PORT:-8085}:8080'
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   observability:
     image: 'grafana/otel-lgtm:0.42.0'
     container_name: meetspace-observability
