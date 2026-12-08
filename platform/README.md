@@ -23,3 +23,4 @@ Accès à Argo CD : `kubectl -n argocd port-forward svc/argocd-server 8090:443`,
 
 - Les scripts exportent `MSYS_NO_PATHCONV=1` : sans lui, Git Bash réécrit les chemins Linux passés à `podman exec` en chemins Windows.
 - `KIND_EXPERIMENTAL_PROVIDER` vaut `podman` par défaut ; `docker` reste possible.
+- `kind` et `kubectl` peuvent venir de Podman Desktop (*Settings → CLI Tools*, extension kind) : s'ils ne sont pas dans le `PATH`, `env.sh` les cherche sous `~/.local/share/containers/podman-desktop` (`PODMAN_DESKTOP_HOME` pour un autre dossier) et les ajoute au `PATH` des scripts.

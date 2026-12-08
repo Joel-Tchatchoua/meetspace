@@ -16,8 +16,8 @@ require() { command -v "$1" > /dev/null || fail "$1 est introuvable. $2"; }
 check_prerequisites() {
     info "Prérequis"
     require "$ENGINE" "Installe Podman 5 (winget install RedHat.Podman)."
-    require kind "Installe kind $MIN_KIND ou plus (winget install Kubernetes.kind)."
-    require kubectl "Installe kubectl (winget install Kubernetes.kubectl)."
+    require kind "Dans Podman Desktop : Settings > CLI Tools > kind > Install (version $MIN_KIND ou plus)."
+    require kubectl "Dans Podman Desktop : Settings > CLI Tools > kubectl > Install."
     [ -n "${MEETSPACE_GIT_TOKEN:-}" ] \
         || fail "MEETSPACE_GIT_TOKEN est vide : exporte un token GitHub à granularité fine, en lecture seule sur le dépôt."
 
