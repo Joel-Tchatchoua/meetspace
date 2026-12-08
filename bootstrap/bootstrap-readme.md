@@ -118,7 +118,11 @@ Passer en microservices revient à remplacer ces adaptateurs par des clients HTT
 
 ## 7. Base de données
 
-- Une seule base, un seul historique Flyway, des versions numérotées sur tous les modules : `V1` room, `V2` user, `V3`, `V5`, `V6` reservation, `V4` outbox et `V7` inbox (bootstrap-core).
+- Chaque module range ses migrations dans son propre `db/migration`, sans clé étrangère vers un autre module. Une application ne lit donc que les migrations de `bootstrap-core` et des modules présents sur son classpath.
+- Le monolithe a une seule base (`meetspace`) et un seul historique Flyway : un numéro de version reste unique dans tout le dépôt (`V1`, `V8` room ; `V2` user ; `V3`, `V5`, `V6` reservation ; `V4`, `V7`, `V9` bootstrap-core).
+- Un service a sa base et son utilisateur MySQL, qui n'a de droits que sur elle : `meetspace_room` (`room_service`), `meetspace_reservation` (`reservation_service`), `meetspace_user` (`user_service`). Son historique Flyway saute les versions des autres modules (room : 1, 4, 7, 8, 9), ce que Flyway accepte tant que l'ordre reste croissant.
+- `mysql/init/01-create-service-databases.sh` crée ces trois bases au premier démarrage du conteneur MySQL, avec les mots de passe `ROOM_DB_PASSWORD`, `RESERVATION_DB_PASSWORD` et `USER_DB_PASSWORD` du `.env`. Il est idempotent ; sur un volume existant : `podman exec meetspace-mysql bash /docker-entrypoint-initdb.d/01-create-service-databases.sh`.
+- Le test `*ApplicationTest` de chaque module vérifie que sa base ne contient que ses tables et celles du socle.
 - Les `Instant` sont stockés en UTC (`datetime(6)`). Les lectures JDBC utilisent un `Calendar` UTC.
 - `BaseModel` porte l'identifiant, `created_at`, `updated_at` et `deleted_at` (soft delete) ; `VersionModel` y ajoute la version de verrouillage optimiste.
 

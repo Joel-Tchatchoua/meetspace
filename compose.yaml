@@ -8,10 +8,14 @@ services:
       MYSQL_USER: '${MYSQL_USER}'
       MYSQL_PASSWORD: '${MYSQL_PASSWORD}'
       MYSQL_ROOT_PASSWORD: '${MYSQL_ROOT_PASSWORD}'
+      ROOM_DB_PASSWORD: '${ROOM_DB_PASSWORD}'
+      RESERVATION_DB_PASSWORD: '${RESERVATION_DB_PASSWORD}'
+      USER_DB_PASSWORD: '${USER_DB_PASSWORD}'
     ports:
       - '${MYSQL_PORT:-3306}:3306'
     volumes:
       - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'mysqladmin ping -h localhost -u root -p"$$MYSQL_ROOT_PASSWORD" --silent']
       interval: 10s
