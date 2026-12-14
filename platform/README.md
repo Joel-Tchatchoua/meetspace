@@ -17,7 +17,7 @@ platform/up.sh
 | Clé Sealed Secrets | Restaurée depuis `~/.meetspace/sealed-secrets-key.yaml` si elle existe, avant que le contrôleur démarre : les secrets déjà commités restent déchiffrables après un `down.sh` |
 | Application racine | `deploy/root.yaml`, qui crée les Applications de `deploy/apps/` |
 
-Accès à Argo CD : `http://argocd.meetspace.localhost:8080` dès que la vague 3 est synchronisée. Avant, `kubectl -n argocd port-forward svc/argocd-server 8090:80` puis `http://localhost:8090`. Utilisateur `admin`, mot de passe affiché par `up.sh`.
+Accès à Argo CD : `http://argocd.meetspace.localhost:8080` dès que la vague 3 est synchronisée. Avant, `kubectl -n argocd port-forward svc/argocd-server 8090:80` puis `http://localhost:8090`. Utilisateur `admin`, mot de passe donné par `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d`.
 
 ## Prérequis vérifiés
 

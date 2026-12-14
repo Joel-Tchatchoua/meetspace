@@ -123,13 +123,12 @@ sync_platform() {
 }
 
 summary() {
-    local password
-    password=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)
     info "Plateforme prête"
     cat <<TEXT
 Argo CD : http://argocd.meetspace.localhost:8080 une fois la vague 3 synchronisée,
           sinon kubectl -n argocd port-forward svc/argocd-server 8090:80 puis http://localhost:8090
-          utilisateur admin, mot de passe $password
+          utilisateur admin, mot de passe :
+          kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 Keycloak : http://auth.meetspace.localhost:8080   Grafana : http://grafana.meetspace.localhost:8080
 Registry : localhost:$REGISTRY_PORT (push avec --tls-verify=false)
 Contexte kubectl : $CONTEXT
@@ -141,7 +140,6 @@ Premier lancement : les secrets ne sont pas encore scellés. La vague 1 attend.
   platform/seal-secrets.sh, puis commit et push de deploy/platform/secrets
 TEXT
     fi
-TEXT
 }
 
 check_prerequisites
