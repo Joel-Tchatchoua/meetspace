@@ -87,6 +87,25 @@ data:
 YAML
 }
 
+# Podman's DNS forwarder does not answer AAAA queries for external names: resolvers that ask for
+# A and AAAA together (Go, musl) then time out although the A record exists. The cluster is IPv4 only,
+# so CoreDNS answers AAAA queries with an empty response instead of forwarding them.
+answer_aaaa_queries_locally() {
+    info "DNS du cluster (IPv4 seulement)"
+    local corefile
+    corefile=$(kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')
+    if grep -q 'template IN AAAA' <<< "$corefile"; then
+        echo "déjà configuré"
+        return
+    fi
+    corefile=${corefile/$'\n    ready\n'/$'\n    ready\n    template IN AAAA {\n        rcode NOERROR\n    }\n'}
+    grep -q 'template IN AAAA' <<< "$corefile" || fail "Corefile de CoreDNS inattendu : ligne « ready » introuvable."
+    kubectl -n kube-system create configmap coredns --from-literal=Corefile="$corefile" --dry-run=client -o yaml \
+        | kubectl replace -f - > /dev/null
+    kubectl -n kube-system rollout restart deployment/coredns > /dev/null
+    kubectl -n kube-system rollout status deployment/coredns --timeout=120s
+}
+
 install_argocd() {
     info "Argo CD"
     kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
@@ -146,6 +165,7 @@ check_prerequisites
 start_registry
 create_cluster
 link_registry_to_cluster
+answer_aaaa_queries_locally
 install_argocd
 restore_sealed_secrets_key
 sync_platform
