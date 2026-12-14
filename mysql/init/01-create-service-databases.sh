@@ -14,3 +14,7 @@ SQL
 create_service_database meetspace_room room_service "${ROOM_DB_PASSWORD:?ROOM_DB_PASSWORD is required}"
 create_service_database meetspace_reservation reservation_service "${RESERVATION_DB_PASSWORD:?RESERVATION_DB_PASSWORD is required}"
 create_service_database meetspace_user user_service "${USER_DB_PASSWORD:?USER_DB_PASSWORD is required}"
+
+if [ -n "${KEYCLOAK_DB_PASSWORD:-}" ]; then
+    create_service_database keycloak keycloak "$KEYCLOAK_DB_PASSWORD"
+fi

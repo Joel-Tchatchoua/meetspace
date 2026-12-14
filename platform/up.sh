@@ -110,15 +110,37 @@ YAML
     kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
 }
 
+restore_sealed_secrets_key() {
+    local backup=$HOME/.meetspace/sealed-secrets-key.yaml
+    [ -f "$backup" ] || return 0
+    info "Clé Sealed Secrets restaurée depuis $backup"
+    kubectl apply -f "$backup" > /dev/null
+}
+
+sync_platform() {
+    info "Application racine (deploy/root.yaml)"
+    kubectl apply -f ../deploy/root.yaml
+}
+
 summary() {
     local password
     password=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)
     info "Plateforme prête"
     cat <<TEXT
-Argo CD : kubectl -n argocd port-forward svc/argocd-server 8090:443
-          puis https://localhost:8090, utilisateur admin, mot de passe $password
+Argo CD : http://argocd.meetspace.localhost:8080 une fois la vague 3 synchronisée,
+          sinon kubectl -n argocd port-forward svc/argocd-server 8090:80 puis http://localhost:8090
+          utilisateur admin, mot de passe $password
+Keycloak : http://auth.meetspace.localhost:8080   Grafana : http://grafana.meetspace.localhost:8080
 Registry : localhost:$REGISTRY_PORT (push avec --tls-verify=false)
 Contexte kubectl : $CONTEXT
+TEXT
+    if ! compgen -G "../deploy/platform/secrets/*.sealed.yaml" > /dev/null; then
+        cat <<TEXT
+
+Premier lancement : les secrets ne sont pas encore scellés. La vague 1 attend.
+  platform/seal-secrets.sh, puis commit et push de deploy/platform/secrets
+TEXT
+    fi
 TEXT
 }
 
@@ -127,4 +149,6 @@ start_registry
 create_cluster
 link_registry_to_cluster
 install_argocd
+restore_sealed_secrets_key
+sync_platform
 summary

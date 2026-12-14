@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: meetspace-infra
+resources:
+  - mysql.yaml
+  - rabbitmq.yaml
+  - keycloak.yaml
+  - lgtm.yaml
+configMapGenerator:
+  - name: mysql-init
+    files:
+      - ../../../mysql/init/01-create-service-databases.sh
+  - name: keycloak-realm
+    files:
+      - ../../../keycloak/realm/meetspace-realm.json
+  - name: keycloak-realm-settings
+    literals:
+      - KEYCLOAK_REALM=meetspace
+      - KEYCLOAK_CLIENT_ID=meetspace-backend
+      - MEETSPACE_ADMIN_USERNAME=meetspace-admin
+      - MEETSPACE_ADMIN_EMAIL=admin@meetspace.local

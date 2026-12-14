@@ -1,6 +1,6 @@
 # Plateforme locale : kind sous Podman
 
-`platform/up.sh` crée le cluster `meetspace`, le registry local et Argo CD. Il est relançable : ce qui existe déjà est gardé. `platform/down.sh` supprime le cluster et le registry, et garde `~/.meetspace/`.
+`platform/up.sh` crée le cluster `meetspace`, le registry local et Argo CD, puis confie tout le reste à Argo CD via `deploy/root.yaml`. Il est relançable : ce qui existe déjà est gardé. `platform/down.sh` supprime le cluster et le registry, et garde `~/.meetspace/` (dont la sauvegarde de la clé Sealed Secrets).
 
 ```bash
 export MEETSPACE_GIT_TOKEN=github_pat_…   # lecture seule sur le dépôt
@@ -13,9 +13,11 @@ platform/up.sh
 |---|---|
 | Cluster `meetspace` (`kind.yaml`) | kind v0.33.0, nœuds `kindest/node:v1.37.0` épinglés par digest : un control-plane, un worker `ingress-ready` qui porte les ports `127.0.0.1:8080` et `8443` de l'hôte vers les NodePorts `30080` et `30443` de la future Gateway |
 | Registry `meetspace-registry` | `registry:2` sur `127.0.0.1:5001`, relié au réseau `kind`. Chaque nœud reçoit `/etc/containerd/certs.d/localhost:5001/hosts.toml`, donc une image `localhost:5001/…` est tirée depuis le registry. Push : `podman push --tls-verify=false localhost:5001/…` |
-| Argo CD (`argocd/`) | `install.yaml` v3.6.4 sans Dex ni notifications, appliqué en `--server-side`. Le dépôt privé est déclaré par le Secret `meetspace-repository`, créé depuis `MEETSPACE_GIT_TOKEN` et jamais commité |
+| Argo CD (`argocd/`) | `install.yaml` v3.6.4 sans Dex ni notifications, appliqué en `--server-side`. Trois réglages : `server.insecure` (le TLS s'arrête à la Gateway), `kustomize.buildOptions: --load-restrictor LoadRestrictionsNone` (pour réutiliser `mysql/init` et `keycloak/realm` sans les copier), et un health check des `Application` (sans lui, Argo CD n'attend pas qu'une vague soit saine avant la suivante). Le dépôt privé est déclaré par le Secret `meetspace-repository`, créé depuis `MEETSPACE_GIT_TOKEN` et jamais commité |
+| Clé Sealed Secrets | Restaurée depuis `~/.meetspace/sealed-secrets-key.yaml` si elle existe, avant que le contrôleur démarre : les secrets déjà commités restent déchiffrables après un `down.sh` |
+| Application racine | `deploy/root.yaml`, qui crée les Applications de `deploy/apps/` |
 
-Accès à Argo CD : `kubectl -n argocd port-forward svc/argocd-server 8090:443`, puis `https://localhost:8090` (utilisateur `admin`, mot de passe affiché par `up.sh`).
+Accès à Argo CD : `http://argocd.meetspace.localhost:8080` dès que la vague 3 est synchronisée. Avant, `kubectl -n argocd port-forward svc/argocd-server 8090:80` puis `http://localhost:8090`. Utilisateur `admin`, mot de passe affiché par `up.sh`.
 
 ## Prérequis vérifiés
 
@@ -24,3 +26,68 @@ Accès à Argo CD : `kubectl -n argocd port-forward svc/argocd-server 8090:443`,
 - Les scripts exportent `MSYS_NO_PATHCONV=1` : sans lui, Git Bash réécrit les chemins Linux passés à `podman exec` en chemins Windows.
 - `KIND_EXPERIMENTAL_PROVIDER` vaut `podman` par défaut ; `docker` reste possible.
 - `kind` et `kubectl` peuvent venir de Podman Desktop (*Settings → CLI Tools*, extension kind) : s'ils ne sont pas dans le `PATH`, `env.sh` les cherche sous `~/.local/share/containers/podman-desktop` (`PODMAN_DESKTOP_HOME` pour un autre dossier) et les ajoute au `PATH` des scripts.
+
+## Ce que gère Argo CD (`deploy/`)
+
+Tout ce qui suit vit dans Git : Argo CD le synchronise (`automated`, `prune`, `selfHeal`), donc une modification manuelle dans le cluster est annulée, et un changement passe par un commit. Les Applications sont ordonnées par vagues (`argocd.argoproj.io/sync-wave`) : une vague ne démarre que lorsque la précédente est saine.
+
+| Vague | Application | Contenu | Pourquoi |
+|---|---|---|---|
+| 0 | `argocd` | `platform/argocd` | Argo CD se gère lui-même : une montée de version est un commit. `prune: false` pour qu'une erreur de rendu ne le supprime jamais |
+| 0 | `sealed-secrets` | contrôleur v0.41.2 (`kube-system`) | Seul moyen de mettre des secrets dans Git : ils y sont chiffrés avec la clé publique du cluster |
+| 0 | `envoy-gateway` | Envoy Gateway v1.10.1 et les CRD Gateway API | Implémentation de la Gateway API, qui remplace Ingress |
+| 0 | `rabbitmq-operator` | Cluster Operator v2.23.3 | Gère le cycle de vie de RabbitMQ (StatefulSet, config, PVC) à partir d'une seule ressource `RabbitmqCluster` |
+| 1 | `secrets` | namespaces `meetspace-infra` et `meetspace`, SealedSecrets | Secrets de l'infra et ceux des services (phase G) |
+| 1 | `infra` | MySQL 8.4, RabbitMQ 4.1, Keycloak 26.4, LGTM, dans `meetspace-infra` | Les dépendances des services, comme dans compose |
+| 3 | `gateway` | `EnvoyProxy`, `GatewayClass`, `Gateway`, `HTTPRoute` | Point d'entrée unique `*.meetspace.localhost:8080` |
+
+Les manifestes tiers sont référencés par URL de release épinglée, jamais copiés : la version se lit dans un seul fichier.
+
+### Réseau
+
+Le worker expose son NodePort `30080` sur `127.0.0.1:8080` (`kind.yaml`). Le Service d'Envoy est un `NodePort` fixé à `30080` avec `externalTrafficPolicy: Cluster`, pour répondre quel que soit le nœud qui porte le pod Envoy. La Gateway écoute `*.meetspace.localhost`, que les navigateurs et `curl` résolvent vers `127.0.0.1` sans toucher au fichier `hosts` :
+
+| URL | Cible |
+|---|---|
+| `http://argocd.meetspace.localhost:8080` | `argocd/argocd-server` |
+| `http://auth.meetspace.localhost:8080` | `meetspace-infra/keycloak` (l'émetteur des jetons) |
+| `http://grafana.meetspace.localhost:8080` | `meetspace-infra/lgtm` |
+
+### Infra (`deploy/platform/infra`)
+
+| Composant | Forme | Mémoire (requête / limite) | Détail |
+|---|---|---|---|
+| MySQL | StatefulSet, PVC 2 Gi | 512 / 640 Mi | Même script d'init que compose (`mysql/init`), qui crée aussi la base `keycloak` quand `KEYCLOAK_DB_PASSWORD` est fourni |
+| RabbitMQ | `RabbitmqCluster`, PVC 1 Gi | 384 / 512 Mi | Utilisateur fourni par le secret `rabbitmq-default-user` (`secretBackend.externalSecret`), pour que les services, dans un autre namespace, reçoivent les mêmes identifiants |
+| Keycloak | Deployment, mode `start` sur MySQL | 640 / 768 Mi | Même realm que compose (`keycloak/realm`). `KC_HOSTNAME=http://auth.meetspace.localhost:8080`, `KC_HOSTNAME_BACKCHANNEL_DYNAMIC` pour les appels internes |
+| LGTM | Deployment, sans persistance | 512 / 768 Mi | Grafana, Tempo, Loki, Prometheus, OTLP sur `lgtm:4317/4318` |
+
+Budget : environ 2,7 Go de limites pour l'infra, 1 Go pour Argo CD et les opérateurs, 1,5 Go pour Kubernetes lui-même. Il reste environ 2 Go sur les 8 Go de la machine Podman pour les trois services de la phase G.
+
+### Secrets (`platform/seal-secrets.sh`)
+
+Le script génère tous les mots de passe une seule fois, les chiffre avec la clé publique du contrôleur et écrit `deploy/platform/secrets/*.sealed.yaml`. `kubeseal` tourne dans un conteneur (`docker.io/bitnami/sealed-secrets-kubeseal:0.41.2`) : rien à installer. Aucun mot de passe ne passe en argument de commande ni n'est écrit en clair sur le disque.
+
+| Secret | Namespace | Contenu |
+|---|---|---|
+| `mysql-credentials` | `meetspace-infra` | root, un mot de passe par base de service, base Keycloak |
+| `keycloak-credentials` | `meetspace-infra` | admin Keycloak, base Keycloak, secret du client `meetspace-backend`, admin MeetSpace |
+| `rabbitmq-default-user` | `meetspace-infra` | utilisateur `meetspace` |
+| `room-`, `reservation-`, `user-service-credentials` | `meetspace` | base du service, RabbitMQ, secret du client : consommés en phase G |
+
+Le script refuse de tourner si des secrets scellés existent déjà : de nouveaux mots de passe ne correspondraient plus à ceux que MySQL et RabbitMQ gardent dans leurs volumes. Il sauvegarde la clé privée du contrôleur dans `~/.meetspace/sealed-secrets-key.yaml` (droits `600`) : sans elle, un cluster recréé ne peut plus déchiffrer ce qui est dans Git.
+
+## Premier lancement
+
+```bash
+export MEETSPACE_GIT_TOKEN=github_pat_…
+platform/up.sh                      # cluster, registry, Argo CD, application racine
+kubectl get applications -n argocd  # vague 0 Synced/Healthy, secrets et infra en attente
+platform/seal-secrets.sh            # génère et scelle les secrets
+git add deploy/platform/secrets && git commit -m "Seal platform secrets" && git push
+kubectl get applications -n argocd -w   # infra puis gateway passent Healthy
+```
+
+Les lancements suivants (`down.sh` puis `up.sh`) n'ont pas besoin de `seal-secrets.sh` : la clé est restaurée et les secrets commités se déchiffrent.
+
+Les Applications suivent la branche `claude/services-split` (`targetRevision`) ; elle passera à `main` après la fusion.

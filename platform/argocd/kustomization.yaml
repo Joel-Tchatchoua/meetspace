@@ -5,3 +5,5 @@ resources:
   - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml
 patches:
   - path: without-dex-and-notifications.yaml
+  - path: argocd-cm.yaml
+  - path: argocd-cmd-params-cm.yaml
