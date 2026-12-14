@@ -37,7 +37,7 @@ Tout ce qui suit vit dans Git : Argo CD le synchronise (`automated`, `prune`, `s
 | 0 | `argocd` | `platform/argocd` | Argo CD se gère lui-même : une montée de version est un commit. `prune: false` pour qu'une erreur de rendu ne le supprime jamais |
 | 0 | `sealed-secrets` | contrôleur v0.41.2 (`kube-system`) | Seul moyen de mettre des secrets dans Git : ils y sont chiffrés avec la clé publique du cluster |
 | 0 | `envoy-gateway` | Envoy Gateway v1.10.1 et les CRD Gateway API | Implémentation de la Gateway API, qui remplace Ingress |
-| 0 | `rabbitmq-operator` | Cluster Operator v2.23.3 | Gère le cycle de vie de RabbitMQ (StatefulSet, config, PVC) à partir d'une seule ressource `RabbitmqCluster` |
+| 0 | `rabbitmq-operator` | Cluster Operator v2.21.1 | Dernière version sans webhooks : à partir de 2.22, le manifeste exige cert-manager (`Certificate`, `Issuer`), écarté du périmètre. Gère le cycle de vie de RabbitMQ (StatefulSet, config, PVC) à partir d'une seule ressource `RabbitmqCluster` |
 | 1 | `secrets` | namespaces `meetspace-infra` et `meetspace`, SealedSecrets | Secrets de l'infra et ceux des services (phase G) |
 | 1 | `infra` | MySQL 8.4, RabbitMQ 4.1, Keycloak 26.4, LGTM, dans `meetspace-infra` | Les dépendances des services, comme dans compose |
 | 3 | `gateway` | `EnvoyProxy`, `GatewayClass`, `Gateway`, `HTTPRoute` | Point d'entrée unique `*.meetspace.localhost:8080` |
