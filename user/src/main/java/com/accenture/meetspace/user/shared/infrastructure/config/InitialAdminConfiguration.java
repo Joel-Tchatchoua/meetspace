@@ -14,6 +14,6 @@ public class InitialAdminConfiguration {
 
     @Bean
     InitialAdminRunner initialAdminRunner(CommandBus commandBus, InitialAdminProperties properties) {
-        return new InitialAdminRunner(commandBus, properties.username());
+        return new InitialAdminRunner(commandBus, properties.username(), properties.waitFor());
     }
 }

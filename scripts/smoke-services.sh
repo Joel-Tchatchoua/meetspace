@@ -7,13 +7,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ADMIN_PASSWORD_FROM_ENVIRONMENT=${MEETSPACE_ADMIN_PASSWORD:-}
+ADMIN_USERNAME_FROM_ENVIRONMENT=${MEETSPACE_ADMIN_USERNAME:-}
 if [ -f .env ]; then
     set -a
     . ./.env
     set +a
 fi
 MEETSPACE_ADMIN_PASSWORD=${ADMIN_PASSWORD_FROM_ENVIRONMENT:-${MEETSPACE_ADMIN_PASSWORD:?MEETSPACE_ADMIN_PASSWORD is required}}
-MEETSPACE_ADMIN_USERNAME=${MEETSPACE_ADMIN_USERNAME:-meetspace-admin}
+MEETSPACE_ADMIN_USERNAME=${ADMIN_USERNAME_FROM_ENVIRONMENT:-${MEETSPACE_ADMIN_USERNAME:-meetspace-admin}}
 
 # jq from a container when it is not installed (Git Bash ships without it).
 if ! command -v jq > /dev/null; then
@@ -23,6 +24,7 @@ if ! command -v jq > /dev/null; then
 fi
 
 API_URL=${API_URL:-}
+[ -z "$API_URL" ] || [ -n "$ADMIN_USERNAME_FROM_ENVIRONMENT" ] || MEETSPACE_ADMIN_USERNAME=meetspace-admin
 ROOM_URL=${ROOM_URL:-${API_URL:-http://localhost:${ROOM_SERVICE_PORT:-8082}}}
 USER_URL=${USER_URL:-${API_URL:-http://localhost:${USER_SERVICE_PORT:-8083}}}
 RESERVATION_URL=${RESERVATION_URL:-${API_URL:-http://localhost:${RESERVATION_SERVICE_PORT:-8084}}}
