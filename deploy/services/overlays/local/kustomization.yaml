@@ -25,10 +25,10 @@ configMapGenerator:
 images:
   - name: meetspace/room-service
     newName: localhost:5001/meetspace/room-service
-    newTag: unreleased
+    newTag: ab96671a5d8a
   - name: meetspace/user-service
     newName: localhost:5001/meetspace/user-service
-    newTag: unreleased
+    newTag: ab96671a5d8a
   - name: meetspace/reservation-service
     newName: localhost:5001/meetspace/reservation-service
-    newTag: unreleased
+    newTag: ab96671a5d8a
