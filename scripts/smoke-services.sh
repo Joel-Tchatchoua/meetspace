@@ -15,6 +15,13 @@ fi
 MEETSPACE_ADMIN_PASSWORD=${ADMIN_PASSWORD_FROM_ENVIRONMENT:-${MEETSPACE_ADMIN_PASSWORD:?MEETSPACE_ADMIN_PASSWORD is required}}
 MEETSPACE_ADMIN_USERNAME=${MEETSPACE_ADMIN_USERNAME:-meetspace-admin}
 
+# jq from a container when it is not installed (Git Bash ships without it).
+if ! command -v jq > /dev/null; then
+    JQ_IMAGE=ghcr.io/jqlang/jq:1.7.1
+    jq() { "${CONTAINER_ENGINE:-podman}" run --rm -i "$JQ_IMAGE" "$@"; }
+    "${CONTAINER_ENGINE:-podman}" pull -q "$JQ_IMAGE" > /dev/null
+fi
+
 API_URL=${API_URL:-}
 ROOM_URL=${ROOM_URL:-${API_URL:-http://localhost:${ROOM_SERVICE_PORT:-8082}}}
 USER_URL=${USER_URL:-${API_URL:-http://localhost:${USER_SERVICE_PORT:-8083}}}
