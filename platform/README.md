@@ -41,6 +41,7 @@ Tout ce qui suit vit dans Git : Argo CD le synchronise (`automated`, `prune`, `s
 | 1 | `secrets` | namespaces `meetspace-infra` et `meetspace`, SealedSecrets | Secrets de l'infra et ceux des services (phase G) |
 | 1 | `infra` | MySQL 8.4, RabbitMQ 4.1, Keycloak 26.4, LGTM, dans `meetspace-infra` | Les dépendances des services, comme dans compose |
 | 3 | `gateway` | `EnvoyProxy`, `GatewayClass`, `Gateway`, `HTTPRoute` | Point d'entrée unique `*.meetspace.localhost:8080` |
+| 4 | `services` | `deploy/services/overlays/local`, namespace `meetspace` | Les trois services (section suivante) |
 
 Les manifestes tiers sont référencés par URL de release épinglée, jamais copiés : la version se lit dans un seul fichier.
 
@@ -53,6 +54,7 @@ Le worker expose son NodePort `30080` sur `127.0.0.1:8080` (`kind.yaml`). Le Ser
 | `http://argocd.meetspace.localhost:8080` | `argocd/argocd-server` |
 | `http://auth.meetspace.localhost:8080` | `meetspace-infra/keycloak` (l'émetteur des jetons) |
 | `http://grafana.meetspace.localhost:8080` | `meetspace-infra/lgtm` |
+| `http://api.meetspace.localhost:8080` | les trois services, selon le chemin (section suivante) |
 
 ### Infra (`deploy/platform/infra`)
 
@@ -92,3 +94,46 @@ kubectl get applications -n argocd -w   # infra puis gateway passent Healthy
 Les lancements suivants (`down.sh` puis `up.sh`) n'ont pas besoin de `seal-secrets.sh` : la clé est restaurée et les secrets commités se déchiffrent.
 
 Les Applications suivent la branche `claude/services-split` (`targetRevision`) ; elle passera à `main` après la fusion.
+
+## Les services (`deploy/services`)
+
+`base/room`, `base/user` et `base/reservation` décrivent chacun un Deployment, un Service et une ConfigMap ; `overlays/local` ajoute ce qui dépend de ce cluster : les adresses de l'infra, l'émetteur public de Keycloak, les images du registry local et les routes.
+
+| Élément | Choix | Pourquoi |
+|---|---|---|
+| Deployment | 1 réplica, image du `Containerfile`, utilisateur 10001, racine en lecture seule (`/tmp` en `emptyDir`), aucune capacité Linux | Le conteneur ne peut ni écrire hors de `/tmp` ni élever ses droits |
+| Sondes | démarrage jusqu'à 5 min sur `liveness`, puis `readiness` et `liveness` | Spring et Flyway démarrent lentement sur un worker chargé ; `readiness` retire le pod du Service sans le redémarrer |
+| Arrêt | `terminationGracePeriodSeconds: 45` | Au-dessus des 30 s d'arrêt gracieux de Spring : requêtes et messages en cours se terminent |
+| Mémoire | 512 Mi demandés, 640 Mi au plus | Comme dans compose ; la JVM prend 75 % de la limite |
+| Configuration | ConfigMap commune (`meetspace-services-config`), ConfigMap par service (base, URL des autres services), Secret par service | Les secrets ont été scellés en phase F (`*-service-credentials`) |
+| Keycloak | `KEYCLOAK_URL` interne pour les clés et les jetons de service, `KEYCLOAK_ISSUER_URL=http://auth.meetspace.localhost:8080` | Le jeton porte l'émetteur public, même obtenu en interne : le service le vérifie tel quel |
+
+Routes sur `http://api.meetspace.localhost:8080` :
+
+| Préfixe | Service |
+|---|---|
+| `/api/v1/sites`, `/api/v1/rooms` | room |
+| `/api/v1/auth`, `/api/v1/profile`, `/api/v1/users` | user |
+| `/api/v1/reservations`, `/api/v1/admin` | reservation |
+
+L'actuator n'est pas exposé par la Gateway : `kubectl -n meetspace port-forward svc/room-service 8082:8080` pour y accéder.
+
+### Release (`platform/release.sh`)
+
+1. Refuse de tourner si l'arbre Git n'est pas propre, ou hors de la branche suivie par Argo CD.
+2. Construit les trois images depuis le commit courant, taguées avec son SHA, et les pousse vers `localhost:5001`.
+3. Écrit ce tag dans `overlays/local/kustomization.yaml`, commite `Release <sha>` et pousse.
+4. Argo CD déploie ce commit.
+
+Revenir en arrière : `git revert` du commit de release, puis `git push`. Avant la première release, les images valent `unreleased` et `services` reste *Degraded*.
+
+### Vérifier à travers la Gateway
+
+```bash
+platform/release.sh
+kubectl -n argocd annotate application services argocd.argoproj.io/refresh=hard --overwrite
+kubectl get pods -n meetspace -w
+API_URL=http://api.meetspace.localhost:8080 \
+MEETSPACE_ADMIN_PASSWORD=$(kubectl -n meetspace-infra get secret keycloak-credentials -o jsonpath='{.data.MEETSPACE_ADMIN_PASSWORD}' | base64 -d) \
+  scripts/smoke-services.sh
+```

@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 # Runs the booking scenario across room-service, user-service and reservation-service.
 # Usage: scripts/smoke-services.sh   (URLs overridable: ROOM_URL, USER_URL, RESERVATION_URL)
+#        API_URL=http://api.meetspace.localhost:8080 MEETSPACE_ADMIN_PASSWORD=… scripts/smoke-services.sh
+#        runs it through the cluster's Gateway; the admin password then comes from the environment, not .env.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-set -a
-. ./.env
-set +a
+ADMIN_PASSWORD_FROM_ENVIRONMENT=${MEETSPACE_ADMIN_PASSWORD:-}
+if [ -f .env ]; then
+    set -a
+    . ./.env
+    set +a
+fi
+MEETSPACE_ADMIN_PASSWORD=${ADMIN_PASSWORD_FROM_ENVIRONMENT:-${MEETSPACE_ADMIN_PASSWORD:?MEETSPACE_ADMIN_PASSWORD is required}}
+MEETSPACE_ADMIN_USERNAME=${MEETSPACE_ADMIN_USERNAME:-meetspace-admin}
 
-ROOM_URL=${ROOM_URL:-http://localhost:${ROOM_SERVICE_PORT:-8082}}
-USER_URL=${USER_URL:-http://localhost:${USER_SERVICE_PORT:-8083}}
-RESERVATION_URL=${RESERVATION_URL:-http://localhost:${RESERVATION_SERVICE_PORT:-8084}}
+API_URL=${API_URL:-}
+ROOM_URL=${ROOM_URL:-${API_URL:-http://localhost:${ROOM_SERVICE_PORT:-8082}}}
+USER_URL=${USER_URL:-${API_URL:-http://localhost:${USER_SERVICE_PORT:-8083}}}
+RESERVATION_URL=${RESERVATION_URL:-${API_URL:-http://localhost:${RESERVATION_SERVICE_PORT:-8084}}}
 RUN=$(date +%s)
 RESPONSE=$(mktemp)
 trap 'rm -f "$RESPONSE"' EXIT
@@ -46,10 +54,14 @@ next_working_day() {
 }
 
 step "Les trois services sont prêts"
-for url in "$ROOM_URL" "$USER_URL" "$RESERVATION_URL"; do
-    call 200 GET "$url/actuator/health/readiness" | jq -e '.status == "UP"' > /dev/null
-    echo "$url UP"
-done
+if [ -n "$API_URL" ]; then
+    echo "derrière la Gateway, l'actuator n'est pas exposé : la disponibilité est celle des sondes Kubernetes"
+else
+    for url in "$ROOM_URL" "$USER_URL" "$RESERVATION_URL"; do
+        call 200 GET "$url/actuator/health/readiness" | jq -e '.status == "UP"' > /dev/null
+        echo "$url UP"
+    done
+fi
 
 step "L'admin se connecte sur user-service"
 ADMIN_TOKEN=$(login "$MEETSPACE_ADMIN_USERNAME" "$MEETSPACE_ADMIN_PASSWORD")

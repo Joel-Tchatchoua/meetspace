@@ -1,0 +1,68 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: room-service
+spec:
+  parentRefs:
+    - name: meetspace
+      namespace: envoy-gateway-system
+  hostnames:
+    - api.meetspace.localhost
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1/sites
+        - path:
+            type: PathPrefix
+            value: /api/v1/rooms
+      backendRefs:
+        - name: room-service
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: user-service
+spec:
+  parentRefs:
+    - name: meetspace
+      namespace: envoy-gateway-system
+  hostnames:
+    - api.meetspace.localhost
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1/auth
+        - path:
+            type: PathPrefix
+            value: /api/v1/profile
+        - path:
+            type: PathPrefix
+            value: /api/v1/users
+      backendRefs:
+        - name: user-service
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: reservation-service
+spec:
+  parentRefs:
+    - name: meetspace
+      namespace: envoy-gateway-system
+  hostnames:
+    - api.meetspace.localhost
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1/reservations
+        - path:
+            type: PathPrefix
+            value: /api/v1/admin
+      backendRefs:
+        - name: reservation-service
+          port: 8080

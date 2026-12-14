@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: room-service
+  labels:
+    app.kubernetes.io/name: room-service
+    app.kubernetes.io/part-of: meetspace
+spec:
+  selector:
+    app.kubernetes.io/name: room-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
