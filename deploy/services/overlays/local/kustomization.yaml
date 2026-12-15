@@ -8,6 +8,7 @@ configMapGenerator:
   - name: meetspace-services-config
     literals:
       - SERVER_PORT=8080
+      - SERVER_FORWARD_HEADERS_STRATEGY=framework
       - MYSQL_HOST=mysql.meetspace-infra.svc
       - MYSQL_PORT=3306
       - RABBITMQ_HOST=rabbitmq.meetspace-infra.svc
