@@ -143,7 +143,7 @@ restore_sealed_secrets_key() {
     local backup=$HOME/.meetspace/sealed-secrets-key.yaml
     [ -f "$backup" ] || return 0
     info "Clé Sealed Secrets restaurée depuis $backup"
-    kubectl apply -f "$backup" > /dev/null
+    kubectl apply -f - < "$backup" > /dev/null
 }
 
 sync_platform() {
