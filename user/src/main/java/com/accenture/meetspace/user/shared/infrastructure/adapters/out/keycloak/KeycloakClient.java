@@ -3,6 +3,8 @@ package com.accenture.meetspace.user.shared.infrastructure.adapters.out.keycloak
 import com.accenture.meetspace.user.profile.domain.exceptions.IdentityProviderUnavailableException;
 import com.accenture.meetspace.user.shared.infrastructure.config.KeycloakProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -19,6 +21,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 public class KeycloakClient {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(KeycloakClient.class);
 
     private static final String TOKEN_PATH = "/realms/{realm}/protocol/openid-connect/token";
     private static final String LOGOUT_PATH = "/realms/{realm}/protocol/openid-connect/logout";
@@ -84,6 +88,7 @@ public class KeycloakClient {
         try {
             return request.get();
         } catch (RestClientException e) {
+            LOGGER.warn("Keycloak call failed: {}", e.getMessage());
             throw new IdentityProviderUnavailableException();
         }
     }

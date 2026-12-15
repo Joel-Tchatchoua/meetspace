@@ -19,6 +19,7 @@ configMapGenerator:
       - KEYCLOAK_CLIENT_ID=meetspace-backend
       - MEETSPACE_ADMIN_USERNAME=meetspace-admin
       - MEETSPACE_ADMIN_WAIT_FOR=5m
+      - MEETSPACE_KEYCLOAK_READTIMEOUT=15s
       - MEETSPACE_ENVIRONMENT=kind
       - MEETSPACE_TRACING_SAMPLING_PROBABILITY=1.0
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm.meetspace-infra.svc:4318
