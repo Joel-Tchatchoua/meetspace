@@ -7,3 +7,4 @@ patches:
   - path: without-dex-and-notifications.yaml
   - path: argocd-cm.yaml
   - path: argocd-cmd-params-cm.yaml
+  - path: argocd-repo-server.yaml
