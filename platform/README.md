@@ -124,7 +124,7 @@ Swagger de chaque service, sur la même adresse :
 | user | `http://api.meetspace.localhost:8080/docs/user/swagger-ui/index.html` |
 | reservation | `http://api.meetspace.localhost:8080/docs/reservation/swagger-ui/index.html` |
 
-Sous `/docs/<service>`, seuls `swagger-ui`, `v3/api-docs` et `api` passent : la route retire le préfixe et ajoute `X-Forwarded-Prefix`, que Spring lit (`SERVER_FORWARD_HEADERS_STRATEGY=framework`) pour que Swagger et *Try it out* utilisent l'adresse préfixée. Les trois Swagger partagent l'origine, donc le jeton collé dans *Authorize* vaut pour les trois.
+Sous `/docs/<service>`, seuls `swagger-ui`, `v3/api-docs` et `api` passent : la route retire le préfixe et ajoute `X-Forwarded-Prefix` et `X-Forwarded-Port: 8080` (sans ce dernier, Spring retombe sur le port 80 dès qu'Envoy envoie `X-Forwarded-Proto`), que Spring lit (`SERVER_FORWARD_HEADERS_STRATEGY=framework`) pour que Swagger et *Try it out* utilisent l'adresse préfixée. Les trois Swagger partagent l'origine, donc le jeton collé dans *Authorize* vaut pour les trois.
 
 L'actuator n'est pas exposé par la Gateway : `kubectl -n meetspace port-forward svc/room-service 8082:8080` pour y accéder. Toutes les routes acceptent 60 s par requête (15 s par défaut chez Envoy).
 
