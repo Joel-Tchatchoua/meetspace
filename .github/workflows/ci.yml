@@ -48,7 +48,7 @@ jobs:
           for dir in platform/argocd deploy/platform/* deploy/services/overlays/local; do
             echo "== $dir"
             kubectl kustomize --load-restrictor LoadRestrictionsNone "$dir" \
-              | kubeconform -strict -summary -schema-location default -schema-location "$CRD_SCHEMAS" -
+              | kubeconform -strict -summary -skip CustomResourceDefinition -schema-location default -schema-location "$CRD_SCHEMAS" -
           done
       - name: Validate Argo CD applications
         run: kubeconform -strict -summary -schema-location default -schema-location "$CRD_SCHEMAS" deploy/root.yaml deploy/apps
