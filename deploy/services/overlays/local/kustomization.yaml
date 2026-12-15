@@ -28,10 +28,10 @@ configMapGenerator:
 images:
   - name: meetspace/room-service
     newName: ghcr.io/joel-tchatchoua/meetspace/room-service
-    newTag: b4f20abab6f3
+    newTag: c1dce44217a1
   - name: meetspace/user-service
     newName: ghcr.io/joel-tchatchoua/meetspace/user-service
-    newTag: b4f20abab6f3
+    newTag: c1dce44217a1
   - name: meetspace/reservation-service
     newName: ghcr.io/joel-tchatchoua/meetspace/reservation-service
-    newTag: b4f20abab6f3
+    newTag: c1dce44217a1
