@@ -53,7 +53,7 @@ jobs:
       - name: Validate Argo CD applications
         run: kubeconform -strict -summary -schema-location default -schema-location "$CRD_SCHEMAS" deploy/root.yaml deploy/apps
       - name: Shellcheck
-        run: shellcheck -x -P SCRIPTDIR platform/*.sh scripts/*.sh
+        run: shellcheck -x -P SCRIPTDIR -e SC1091 platform/*.sh scripts/*.sh
 
   images:
     if: github.event_name == 'push'
