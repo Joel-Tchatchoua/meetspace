@@ -36,6 +36,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/room
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -56,6 +58,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/room
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -76,6 +80,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/room
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -123,6 +129,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/user
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -143,6 +151,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/user
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -163,6 +173,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/user
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -207,6 +219,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/reservation
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -227,6 +241,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/reservation
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
@@ -247,6 +263,8 @@ spec:
             set:
               - name: X-Forwarded-Prefix
                 value: /docs/reservation
+              - name: X-Forwarded-Port
+                value: \"8080\"
       timeouts:
         request: 60s
       backendRefs:
