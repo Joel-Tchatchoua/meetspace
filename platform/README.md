@@ -12,7 +12,7 @@ platform/up.sh
 | Élément | Détail |
 |---|---|
 | Cluster `meetspace` (`kind.yaml`) | kind v0.33.0, nœuds `kindest/node:v1.37.0` épinglés par digest : un control-plane, un worker `ingress-ready` qui porte les ports `127.0.0.1:8080` et `8443` de l'hôte vers les NodePorts `30080` et `30443` de la future Gateway |
-| Registry `meetspace-registry` | `registry:2` sur `127.0.0.1:5001`, relié au réseau `kind`. Chaque nœud reçoit `/etc/containerd/certs.d/localhost:5001/hosts.toml`, donc une image `localhost:5001/…` est tirée depuis le registry. Push : `podman push --tls-verify=false localhost:5001/…` |
+| Registry `meetspace-registry` | `registry:2` sur `127.0.0.1:5001`, relié au réseau `kind`. Chaque nœud reçoit `/etc/containerd/certs.d/localhost:5001/hosts.toml`, donc une image `localhost:5001/…` est tirée depuis le registry. Push : `podman push --tls-verify=false localhost:5001/…` | Il ne sert plus au déploiement (images sur GHCR) : il reste pour essayer une image locale.
 | Argo CD (`argocd/`) | `install.yaml` v3.6.4 sans Dex ni notifications, appliqué en `--server-side`. Trois réglages : `server.insecure` (le TLS s'arrête à la Gateway), `kustomize.buildOptions: --load-restrictor LoadRestrictionsNone` (pour réutiliser `mysql/init` et `keycloak/realm` sans les copier), et un health check des `Application` (sans lui, Argo CD n'attend pas qu'une vague soit saine avant la suivante). Le dépôt privé est déclaré par le Secret `meetspace-repository`, créé depuis `MEETSPACE_GIT_TOKEN` et jamais commité |
 | DNS du cluster | Le résolveur de Podman (`10.89.0.1`) ne répond jamais à deux sortes de requêtes, ce qui fait expirer les résolutions des pods. 1) Les AAAA vers l'extérieur : CoreDNS y répond lui-même par une réponse vide (le cluster est en IPv4 seulement). 2) Les noms suffixés par les domaines de recherche de l'hôte (`dns.podman`, domaines d'entreprise), que les pods essaient en premier à cause de `ndots:5` : CoreDNS répond NXDOMAIN pour ces zones, lues dans le `resolv.conf` du nœud à chaque `up.sh` |
 | Clé Sealed Secrets | Restaurée depuis `~/.meetspace/sealed-secrets-key.yaml` si elle existe, avant que le contrôleur démarre : les secrets déjà commités restent déchiffrables après un `down.sh` |
@@ -93,7 +93,7 @@ kubectl get applications -n argocd -w   # infra puis gateway passent Healthy
 
 Les lancements suivants (`down.sh` puis `up.sh`) n'ont pas besoin de `seal-secrets.sh` : la clé est restaurée et les secrets commités se déchiffrent.
 
-Les Applications suivent la branche `claude/services-split` (`targetRevision`) ; elle passera à `main` après la fusion.
+Les Applications suivent la branche `develop` (`targetRevision`). `main` est la prod : on n'y arrive que par une PR `develop → main` à CI verte, puis un tag `vX.Y.Z`. Elle n'a pas de déploiement.
 
 ## Les services (`deploy/services`)
 
@@ -128,19 +128,25 @@ Sous `/docs/<service>`, seuls `swagger-ui`, `v3/api-docs` et `api` passent : la 
 
 L'actuator n'est pas exposé par la Gateway : `kubectl -n meetspace port-forward svc/room-service 8082:8080` pour y accéder. Toutes les routes acceptent 60 s par requête (15 s par défaut chez Envoy).
 
-### Release (`platform/release.sh`)
+### Déploiement continu (`.github/workflows/ci.yml`)
 
-1. Refuse de tourner si l'arbre Git n'est pas propre, ou hors de la branche suivie par Argo CD.
-2. Construit les trois images depuis le commit courant, taguées avec son SHA, et les pousse vers `localhost:5001`.
-3. Écrit ce tag dans `overlays/local/kustomization.yaml`, commite `Release <sha>` et pousse.
-4. Argo CD déploie ce commit.
+À chaque push sur `develop` :
 
-Revenir en arrière : `git revert` du commit de release, puis `git push`. Avant la première release, les images valent `unreleased` et `services` reste *Degraded*.
+1. **tests** : `mvnw verify`, toute la suite.
+2. **manifests** : rendu Kustomize de chaque dossier validé par `kubeconform`, puis `shellcheck` sur les scripts.
+3. **images** : les trois images sont construites depuis le commit, taguées avec son SHA (12 caractères) et publiées sur `ghcr.io/joel-tchatchoua/meetspace/<service>-service`.
+4. **release** : la CI écrit ce tag dans `overlays/local/kustomization.yaml` et commite `Release <sha> [skip ci]` sur `develop`.
+5. Argo CD voit le commit (sondage toutes les 3 min) et déploie. L'infra (`deploy/platform`) suit le même chemin, sans image à construire.
+
+Une PR vers `develop` ou `main` ne lance que **tests** et **manifests**.
+
+Les images sont **publiques** : le cluster les tire sans secret. Au premier passage, GHCR crée chaque paquet en privé : passe-les une fois en public (*Package settings → Change visibility*).
+
+Revenir en arrière : `git revert` du commit de release, puis `git push` sur `develop`.
 
 ### Vérifier à travers la Gateway
 
 ```bash
-platform/release.sh
 kubectl -n argocd annotate application services argocd.argoproj.io/refresh=hard --overwrite
 kubectl get pods -n meetspace -w
 API_URL=http://api.meetspace.localhost:8080 \

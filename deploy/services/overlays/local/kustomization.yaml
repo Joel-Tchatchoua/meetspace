@@ -24,14 +24,14 @@ configMapGenerator:
       - MEETSPACE_ENVIRONMENT=kind
       - MEETSPACE_TRACING_SAMPLING_PROBABILITY=1.0
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm.meetspace-infra.svc:4318
-# Rewritten by platform/release.sh: one tag, the commit the three images were built from.
+# Rewritten by the CI on each push to develop: one tag, the commit the three images were built from.
 images:
   - name: meetspace/room-service
-    newName: localhost:5001/meetspace/room-service
+    newName: ghcr.io/joel-tchatchoua/meetspace/room-service
     newTag: b512e9a357d4
   - name: meetspace/user-service
-    newName: localhost:5001/meetspace/user-service
+    newName: ghcr.io/joel-tchatchoua/meetspace/user-service
     newTag: b512e9a357d4
   - name: meetspace/reservation-service
-    newName: localhost:5001/meetspace/reservation-service
+    newName: ghcr.io/joel-tchatchoua/meetspace/reservation-service
     newTag: b512e9a357d4
